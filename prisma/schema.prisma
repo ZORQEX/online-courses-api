@@ -24,19 +24,66 @@ enum OrderStatus {
   cancelled
 }
 
+enum CodePurpose {
+  verify
+  reset
+}
+
+enum PaymentStatus {
+  pending
+  succeeded
+  failed
+  refunded
+}
+
 /// Пользователь системы: студент (user) или администратор (admin).
 model User {
-  id           Int      @id @default(autoincrement())
-  name         String   @db.VarChar(100)
-  email        String   @unique @db.VarChar(254)
-  passwordHash String   @map("password_hash")
-  role         Role     @default(user)
-  createdAt    DateTime @default(now()) @map("created_at")
+  id            Int      @id @default(autoincrement())
+  name          String   @db.VarChar(100)
+  email         String   @unique @db.VarChar(254)
+  passwordHash  String   @map("password_hash")
+  role          Role     @default(user)
+  // Войти можно только после ввода кода из письма.
+  emailVerified Boolean  @default(false) @map("email_verified")
+  createdAt     DateTime @default(now()) @map("created_at")
 
   orders      Order[]
   enrollments Enrollment[]
+  emailCodes  EmailCode[]
+  progress    LessonProgress[]
 
   @@map("users")
+}
+
+/// Одноразовый код из письма. Хранится только его хеш.
+model EmailCode {
+  id        Int         @id @default(autoincrement())
+  userId    Int         @map("user_id")
+  purpose   CodePurpose
+  codeHash  String      @map("code_hash") @db.VarChar(64)
+  expiresAt DateTime    @map("expires_at")
+  attempts  Int         @default(0)
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Действует только последний код каждого назначения.
+  @@unique([userId, purpose])
+  @@map("email_codes")
+}
+
+/// Автор курсов.
+model Author {
+  id        Int     @id @default(autoincrement())
+  name      String  @unique @db.VarChar(100)
+  headline  String  @db.VarChar(150)
+  bio       String  @db.VarChar(1000)
+  quote     String? @db.VarChar(300)
+  avatarUrl String? @map("avatar_url") @db.VarChar(255)
+
+  courses Course[]
+
+  @@map("authors")
 }
 
 /// Направление обучения.
@@ -56,37 +103,62 @@ model Course {
   id          Int         @id @default(autoincrement())
   title       String      @unique @db.VarChar(150)
   description String      @db.VarChar(2000)
-  price       Int         // цена в тенге, 0 — бесплатный курс
+  price       Int // цена в тенге, 0 — бесплатный курс
   level       CourseLevel @default(beginner)
   isPublished Boolean     @default(true) @map("is_published")
   coverUrl    String?     @map("cover_url") @db.VarChar(255)
   categoryId  Int         @map("category_id")
+  authorId    Int?        @map("author_id")
+  outcomes    String[]    @default([]) // чему научится студент
+  project     String?     @db.VarChar(600) // что студент соберёт к концу курса
   createdAt   DateTime    @default(now()) @map("created_at")
   updatedAt   DateTime    @updatedAt @map("updated_at")
 
   // Категорию с курсами удалить нельзя.
   category    Category     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  author      Author?      @relation(fields: [authorId], references: [id], onDelete: Restrict)
   lessons     Lesson[]
   enrollments Enrollment[]
 
   @@index([categoryId])
+  @@index([authorId])
   @@map("courses")
 }
 
 /// Урок курса.
 model Lesson {
-  id              Int    @id @default(autoincrement())
-  courseId        Int    @map("course_id")
-  title           String @db.VarChar(150)
-  content         String @db.Text
+  id              Int      @id @default(autoincrement())
+  courseId        Int      @map("course_id")
+  title           String   @db.VarChar(150)
+  content         String   @db.Text
   position        Int
-  durationMinutes Int    @map("duration_minutes")
+  durationMinutes Int      @map("duration_minutes")
+  task            String?  @db.VarChar(1000) // практическое задание
+  tip             String?  @db.VarChar(500) // совет автора
+  quizQuestion    String?  @map("quiz_question") @db.VarChar(300)
+  quizOptions     String[] @default([]) @map("quiz_options")
+  quizAnswer      Int?     @map("quiz_answer") // номер верного варианта, с нуля
+  quizExplanation String?  @map("quiz_explanation") @db.VarChar(500)
 
   // Уроки удаляются вместе с курсом.
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course   Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  progress LessonProgress[]
 
   @@unique([courseId, position])
   @@map("lessons")
+}
+
+/// Пройденный пользователем урок.
+model LessonProgress {
+  userId      Int      @map("user_id")
+  lessonId    Int      @map("lesson_id")
+  completedAt DateTime @default(now()) @map("completed_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@id([userId, lessonId])
+  @@map("lesson_progress")
 }
 
 /// Заявка на обучение: то, что пользователь оформил из корзины.
@@ -100,25 +172,51 @@ model Order {
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   enrollments Enrollment[]
+  payments    Payment[]
 
   @@index([userId])
   @@map("orders")
 }
 
+/// Попытка оплаты картой. Номер карты и CVC не сохраняются никогда.
+model Payment {
+  id            Int           @id @default(autoincrement())
+  orderId       Int           @map("order_id")
+  amount        Int
+  status        PaymentStatus @default(pending)
+  cardBrand     String        @map("card_brand") @db.VarChar(20)
+  cardLast4     String        @map("card_last4") @db.VarChar(4)
+  codeHash      String?       @map("code_hash") @db.VarChar(64)
+  codeExpiresAt DateTime?     @map("code_expires_at")
+  attempts      Int           @default(0)
+  failureReason String?       @map("failure_reason") @db.VarChar(200)
+  receiptNumber String?       @unique @map("receipt_number") @db.VarChar(30)
+  createdAt     DateTime      @default(now()) @map("created_at")
+  paidAt        DateTime?     @map("paid_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("payments")
+}
+
 /// Запись студента на курс (строка заявки).
 model Enrollment {
-  id        Int      @id @default(autoincrement())
-  userId    Int      @map("user_id")
-  courseId  Int      @map("course_id")
-  orderId   Int      @map("order_id")
-  price     Int      // цена курса на момент оформления
+  id              Int       @id @default(autoincrement())
+  userId          Int       @map("user_id")
+  courseId        Int       @map("course_id")
+  orderId         Int       @map("order_id")
+  price           Int // цена курса на момент оформления
   // true — действующая запись, NULL — отменённая. PostgreSQL считает NULL различными,
   // поэтому уникальный индекс запрещает только вторую действующую запись на тот же курс.
-  isActive  Boolean? @default(true) @map("is_active")
-  createdAt DateTime @default(now()) @map("created_at")
+  isActive        Boolean?  @default(true) @map("is_active")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  // Заполняются, когда пройдены все уроки курса.
+  completedAt     DateTime? @map("completed_at")
+  certificateCode String?   @unique @map("certificate_code") @db.VarChar(20)
 
-  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
   // Курс, на который есть записи, удалить нельзя — его снимают с публикации.
   course Course @relation(fields: [courseId], references: [id], onDelete: Restrict)
 

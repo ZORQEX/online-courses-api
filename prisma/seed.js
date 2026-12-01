@@ -1,4 +1,5 @@
-// Заполняет базу тестовыми данными. Повторный запуск ничего не дублирует.
+// Заполняет базу тестовыми данными. Повторный запуск ничего не дублирует
+// и не перезаписывает изменения администратора.
 try {
   process.loadEnvFile(".env");
 } catch (error) {
@@ -7,7 +8,8 @@ try {
 
 const { prisma } = await import("../config/prisma.js");
 const { hashPassword } = await import("../services/passwordService.js");
-const { categories, courses } = await import("./seedData.js");
+const { generateCertificateCode } = await import("../utils/codes.js");
+const { authors, categories, courses, demoProgress } = await import("./seedData.js");
 
 function seedPassword(name) {
   const value = process.env[name];
@@ -32,19 +34,29 @@ async function seedUsers() {
     saved[user.email] = await prisma.user.upsert({
       where: { email: user.email },
       update: {},
-      create: { ...user, passwordHash: await hashPassword(password) }
+      // Тестовые адреса не получают писем, поэтому подтверждены сразу.
+      create: { ...user, emailVerified: true, passwordHash: await hashPassword(password) }
     });
   }
   return saved;
 }
 
-async function seedContent(users) {
-  // Если курсы уже есть, правки администратора не перезаписываются.
-  if ((await prisma.course.count()) > 0) {
-    console.log("Курсы уже есть — наполнение пропущено");
-    return;
+async function seedAuthors() {
+  const ids = {};
+  for (const { key, ...author } of authors) {
+    const saved = await prisma.author.upsert({
+      where: { name: author.name },
+      update: {},
+      create: { ...author, avatarUrl: `/images/authors/${key}.svg` }
+    });
+    ids[key] = saved.id;
   }
+  return ids;
+}
 
+const courseExtras = ({ outcomes, project }) => ({ outcomes, project });
+
+async function createContent(authorIds) {
   const categoryIds = {};
   for (const category of categories) {
     const saved = await prisma.category.upsert({
@@ -56,17 +68,54 @@ async function seedContent(users) {
   }
 
   const byCover = {};
-  for (const { category, cover, lessons, ...course } of courses) {
+  for (const { category, author, cover, lessons, ...course } of courses) {
     byCover[cover] = await prisma.course.create({
       data: {
         ...course,
         categoryId: categoryIds[category],
+        authorId: authorIds[author],
         coverUrl: `/images/covers/${cover}.svg`,
         lessons: { create: lessons.map((item, index) => ({ ...item, position: index + 1 })) }
-      }
+      },
+      include: { lessons: { orderBy: { position: "asc" } } }
     });
   }
+  return byCover;
+}
 
+// База от прошлой версии: добавляются авторы, задания и тесты только туда, где их ещё нет.
+async function enrichContent(authorIds) {
+  let updated = 0;
+
+  for (const course of courses) {
+    const existing = await prisma.course.findUnique({
+      where: { title: course.title },
+      include: { lessons: true }
+    });
+    if (!existing) continue;
+
+    if (existing.authorId === null && existing.project === null) {
+      await prisma.course.update({
+        where: { id: existing.id },
+        data: { authorId: authorIds[course.author], ...courseExtras(course) }
+      });
+      updated += 1;
+    }
+
+    for (const [index, lesson] of course.lessons.entries()) {
+      const found = existing.lessons.find(
+        (item) => item.position === index + 1 && item.title === lesson.title
+      );
+      if (found && found.task === null && found.quizQuestion === null) {
+        await prisma.lesson.update({ where: { id: found.id }, data: lesson });
+      }
+    }
+  }
+
+  console.log(`Курсы уже есть: дополнено авторским содержимым ${updated}`);
+}
+
+async function createDemoActivity(users, byCover) {
   const student = users["student@example.com"];
   const student2 = users["student2@example.com"];
   const orders = [
@@ -77,11 +126,13 @@ async function seedContent(users) {
 
   for (const { user, status, covers } of orders) {
     const items = covers.map((cover) => byCover[cover]);
-    await prisma.order.create({
+    const total = items.reduce((sum, course) => sum + course.price, 0);
+
+    const order = await prisma.order.create({
       data: {
         userId: user.id,
         status,
-        total: items.reduce((sum, course) => sum + course.price, 0),
+        total,
         enrollments: {
           create: items.map((course) => ({
             userId: user.id,
@@ -91,22 +142,58 @@ async function seedContent(users) {
         }
       }
     });
+
+    if (status === "paid") {
+      await prisma.payment.create({
+        data: {
+          orderId: order.id,
+          amount: total,
+          status: "succeeded",
+          cardBrand: "Visa",
+          cardLast4: "4242",
+          paidAt: new Date(),
+          receiptNumber: `KS-DEMO-${String(order.id).padStart(5, "0")}`
+        }
+      });
+    }
+  }
+
+  for (const { email, cover, lessons } of demoProgress) {
+    const course = byCover[cover];
+    const user = users[email];
+
+    await prisma.lessonProgress.createMany({
+      data: course.lessons.slice(0, lessons).map((lesson) => ({ userId: user.id, lessonId: lesson.id }))
+    });
+
+    if (lessons >= course.lessons.length) {
+      await prisma.enrollment.updateMany({
+        where: { userId: user.id, courseId: course.id },
+        data: { completedAt: new Date(), certificateCode: generateCertificateCode() }
+      });
+    }
   }
 }
 
 try {
   const users = await seedUsers();
-  await seedContent(users);
+  const authorIds = await seedAuthors();
 
-  const [userCount, categoryCount, courseCount, lessonCount, orderCount] = await Promise.all([
+  if ((await prisma.course.count()) === 0) {
+    await createDemoActivity(users, await createContent(authorIds));
+  } else {
+    await enrichContent(authorIds);
+  }
+
+  const [userCount, authorCount, courseCount, lessonCount, orderCount] = await Promise.all([
     prisma.user.count(),
-    prisma.category.count(),
+    prisma.author.count(),
     prisma.course.count(),
     prisma.lesson.count(),
     prisma.order.count()
   ]);
   console.log(
-    `Seed готов: пользователей ${userCount}, категорий ${categoryCount}, курсов ${courseCount}, уроков ${lessonCount}, заявок ${orderCount}`
+    `Seed готов: пользователей ${userCount}, авторов ${authorCount}, курсов ${courseCount}, уроков ${lessonCount}, заявок ${orderCount}`
   );
 } finally {
   await prisma.$disconnect();
