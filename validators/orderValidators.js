@@ -1,5 +1,5 @@
 import { body, query } from "express-validator";
-import { field, idParam } from "./common.js";
+import { field, idParam, oneOf } from "./common.js";
 
 export const ORDER_STATUSES = ["new", "paid", "cancelled"];
 export const MAX_COURSES_PER_ORDER = 20;
@@ -18,16 +18,6 @@ export const createOrderRules = [
 
 export const orderIdRules = [idParam()];
 
-export const listOrderRules = [
-  query("status")
-    .optional()
-    .isIn(ORDER_STATUSES)
-    .withMessage(`Допустимые значения: ${ORDER_STATUSES.join(", ")}`)
-];
+export const listOrderRules = [oneOf(query("status").optional(), ORDER_STATUSES)];
 
-export const orderStatusRules = [
-  idParam(),
-  body("status")
-    .isIn(["paid", "cancelled"])
-    .withMessage("Допустимые значения: paid, cancelled")
-];
+export const orderStatusRules = [idParam(), oneOf(body("status"), ["paid", "cancelled"])];

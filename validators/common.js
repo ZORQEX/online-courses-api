@@ -1,4 +1,4 @@
-import { body, param } from "express-validator";
+import { body, param, query } from "express-validator";
 
 const MAX_INT = 2147483647;
 
@@ -12,11 +12,32 @@ export const idParam = (name = "id") =>
 export const field = (name, optional) =>
   optional ? body(name).optional() : body(name).exists().withMessage("Обязательное поле").bail();
 
-export const text = (name, { min, max, optional = false }) =>
-  field(name, optional)
+// Строка без нулевого байта: PostgreSQL такой символ не принимает.
+export const string = (chain) =>
+  chain
     .isString()
     .withMessage("Должна быть строка")
     .bail()
+    .custom((value) => !value.includes("\u0000"))
+    .withMessage("Недопустимый символ")
+    .bail();
+
+// Одно значение из списка. Проверка строки отсекает массивы вида ?level=a&level=b.
+export const oneOf = (chain, values) =>
+  string(chain).isIn(values).withMessage(`Допустимые значения: ${values.join(", ")}`);
+
+export const queryInt = (name, min, max) =>
+  query(name)
+    .optional()
+    .custom((value) => typeof value === "string")
+    .withMessage(`Должно быть целое число от ${min} до ${max}`)
+    .bail()
+    .isInt({ min, max })
+    .withMessage(`Должно быть целое число от ${min} до ${max}`)
+    .toInt();
+
+export const text = (name, { min, max, optional = false }) =>
+  string(field(name, optional))
     .trim()
     .isLength({ min, max })
     .withMessage(`Длина от ${min} до ${max} символов`);

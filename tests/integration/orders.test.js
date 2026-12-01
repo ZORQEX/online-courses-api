@@ -114,6 +114,8 @@ describe("статусы заявки и доступ к урокам", () => {
     const { id } = created.body.data;
 
     await setStatus(data.admin, id, "new").expect(400);
+    await setStatus(data.admin, id, ["paid"]).expect(400);
+    await api().get("/api/orders?status=new&status=paid").set(bearer(data.admin.token)).expect(400);
     await setStatus(data.admin, id, "cancelled").expect(200);
     await setStatus(data.admin, id, "paid").expect(409);
   });
