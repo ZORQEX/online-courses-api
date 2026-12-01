@@ -2,10 +2,11 @@ import { API_URL } from "./config.js";
 import { endSession, getToken } from "./session.js";
 
 export class ApiError extends Error {
-  constructor(status, message, details = []) {
+  constructor(status, message, details = [], code = null) {
     super(message);
     this.status = status;
     this.details = details;
+    this.code = code;
   }
 }
 
@@ -35,7 +36,8 @@ async function request(method, path, { body, form } = {}) {
     const error = new ApiError(
       response.status,
       payload?.error?.message ?? `Ошибка сервера (${response.status})`,
-      payload?.error?.details
+      payload?.error?.details,
+      payload?.error?.code
     );
 
     // Токен просрочен или недействителен: завершаем сеанс и ведём на страницу входа.
@@ -62,3 +64,17 @@ export const api = {
     return request("POST", path, { form });
   }
 };
+
+let configRequest;
+
+// Открытые настройки сервера: тестовые карты и адрес локальной почты.
+export function getConfig() {
+  configRequest ??= api.get("/config").then(
+    ({ data }) => data,
+    (error) => {
+      configRequest = undefined;
+      throw error;
+    }
+  );
+  return configRequest;
+}

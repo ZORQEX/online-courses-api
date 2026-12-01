@@ -1,5 +1,6 @@
 import { api, assetUrl } from "../api.js";
 import { getCart, removeFromCart } from "../cart.js";
+import { checkoutSteps } from "../components.js";
 import { h } from "../dom.js";
 import { getUser } from "../session.js";
 import { actionButton, courseCount, emptyState, formatPrice, toast } from "../ui.js";
@@ -37,10 +38,7 @@ export async function cartPage({ refresh }) {
       { class: "wrap narrow" },
       h("h1", {}, "Корзина"),
       missing.length > 0 && h("p", { class: "notice" }, "Часть курсов больше недоступна и убрана из корзины."),
-      emptyState("Корзина пуста", "Добавьте курсы из каталога, чтобы оформить заявку.", {
-        href: "#/",
-        label: "Выбрать курс"
-      })
+      emptyState("Корзина пуста", "Добавьте курсы из каталога, чтобы оформить заявку.", { href: "#/catalog", label: "Выбрать курс" }, "cart")
     );
   }
 
@@ -53,6 +51,7 @@ export async function cartPage({ refresh }) {
         "div",
         { class: "line-body" },
         h("a", { href: `#/courses/${course.id}` }, course.title),
+        course.author && h("p", { class: "hint" }, course.author.name),
         enrolled.has(course.id) && h("p", { class: "field-error" }, "Вы уже записаны на этот курс")
       ),
       h("strong", { class: "price" }, formatPrice(course.price)),
@@ -68,34 +67,40 @@ export async function cartPage({ refresh }) {
 
   const checkout = getUser()
     ? actionButton(
-        "Оформить заявку",
+        total === 0 ? "Записаться бесплатно" : "Перейти к оплате",
         async () => {
           const courseIds = payable.map((course) => course.id);
           const { data } = await api.post("/orders", { courseIds });
           removeFromCart(...courseIds);
-          toast(
-            data.status === "paid"
-              ? "Готово: бесплатные курсы уже открыты"
-              : `Заявка № ${data.id} оформлена. Уроки откроются после подтверждения оплаты.`
-          );
-          window.location.hash = "#/orders";
+          if (data.status === "paid") {
+            toast("Готово: курсы уже открыты");
+            window.location.hash = "#/learn";
+          } else {
+            window.location.hash = `#/pay/${data.id}`;
+          }
         },
-        { class: "button-wide", disabled: payable.length === 0 }
+        { class: "button-wide button-marker", disabled: payable.length === 0 }
       )
-    : h("a", { class: "button button-wide", href: "#/login?next=/cart" }, "Войти и оформить");
+    : h("a", { class: "button button-wide button-marker", href: "#/login?next=/cart" }, "Войти и оформить");
 
   return h(
     "div",
-    { class: "wrap narrow" },
+    { class: "wrap checkout" },
+    checkoutSteps(0),
     h("h1", {}, "Корзина"),
     missing.length > 0 && h("p", { class: "notice" }, "Часть курсов больше недоступна и убрана из корзины."),
-    h("ul", { class: "lines" }, courses.map(row)),
     h(
       "div",
-      { class: "summary" },
-      h("p", {}, h("span", {}, courseCount(payable.length)), h("strong", { class: "price price-large" }, formatPrice(total))),
-      taken.length > 0 && h("p", { class: "hint" }, "Курсы, на которые вы уже записаны, в сумму не входят."),
-      checkout
+      { class: "checkout-grid" },
+      h("ul", { class: "lines" }, courses.map(row)),
+      h(
+        "aside",
+        { class: "summary" },
+        h("p", { class: "summary-total" }, h("span", {}, courseCount(payable.length)), h("strong", { class: "price price-large" }, formatPrice(total))),
+        taken.length > 0 && h("p", { class: "hint" }, "Курсы, на которые вы уже записаны, в сумму не входят."),
+        checkout,
+        !getUser() && h("p", { class: "hint" }, "Нет аккаунта? Создайте его за минуту — корзина сохранится.")
+      )
     )
   );
 }

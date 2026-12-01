@@ -1,4 +1,5 @@
 import { h } from "./dom.js";
+import { icon } from "./icons.js";
 
 export const LEVELS = {
   beginner: "Начальный",
@@ -14,10 +15,14 @@ export const ORDER_STATUS = {
 
 const money = new Intl.NumberFormat("ru-RU");
 
-export const formatPrice = (value) => (value === 0 ? "Бесплатно" : `${money.format(value)} ₸`);
+export const formatMoney = (value) => `${money.format(value)} ₸`;
+export const formatPrice = (value) => (value === 0 ? "Бесплатно" : formatMoney(value));
 
 export const formatDate = (value) =>
   new Date(value).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+
+export const formatDateTime = (value) =>
+  new Date(value).toLocaleString("ru-RU", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export function plural(count, one, few, many) {
   const tens = count % 100;
@@ -44,10 +49,11 @@ export function toast(message, type = "ok") {
   toastTimer = setTimeout(() => (box.className = "toast"), 4500);
 }
 
-export function emptyState(title, text, link) {
+export function emptyState(title, text, link, iconName = "book") {
   return h(
     "div",
     { class: "empty" },
+    h("span", { class: "empty-icon" }, icon(iconName, 28)),
     h("h2", {}, title),
     h("p", {}, text),
     link && h("a", { class: "button", href: link.href }, link.label)
@@ -67,6 +73,98 @@ export function field(label, control, hint) {
     h("p", { class: "field-error", "data-for": control.name })
   );
 }
+
+export function passwordField(label, autocomplete, hint) {
+  const input = h("input", { name: "password", type: "password", autocomplete, required: true, id: "f-password" });
+  const toggle = h(
+    "button",
+    {
+      type: "button",
+      class: "peek",
+      "aria-pressed": "false",
+      onclick() {
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        toggle.textContent = show ? "Скрыть" : "Показать";
+        toggle.setAttribute("aria-pressed", String(show));
+      }
+    },
+    "Показать"
+  );
+
+  return h(
+    "div",
+    { class: "field" },
+    h("label", { for: "f-password" }, label),
+    h("div", { class: "with-button" }, input, toggle),
+    hint && h("p", { class: "hint" }, hint),
+    h("p", { class: "field-error", "data-for": "password" })
+  );
+}
+
+// Поле шестизначного кода: телефон предлагает цифровую клавиатуру и код из письма.
+export function codeField(onComplete) {
+  const input = h("input", {
+    name: "code",
+    class: "code-input",
+    inputmode: "numeric",
+    autocomplete: "one-time-code",
+    maxlength: "6",
+    placeholder: "••••••",
+    required: true,
+    "aria-label": "Код из письма, 6 цифр",
+    oninput() {
+      input.value = input.value.replace(/\D/g, "").slice(0, 6);
+      if (input.value.length === 6) onComplete?.();
+    }
+  });
+
+  return h("div", { class: "field" }, input, h("p", { class: "field-error", "data-for": "code" }));
+}
+
+// Кнопка повторной отправки с обратным отсчётом.
+export function resendButton(action, seconds = 60) {
+  const button = h("button", { type: "button", class: "link-button" });
+  let timer;
+
+  function wait() {
+    let left = seconds;
+    button.disabled = true;
+    const tick = () => {
+      button.textContent = left > 0 ? `Отправить ещё раз через ${left} с` : "Отправить код ещё раз";
+      button.disabled = left > 0;
+      if (left <= 0 || !button.isConnected && left < seconds - 2) clearInterval(timer);
+      left -= 1;
+    };
+    clearInterval(timer);
+    tick();
+    timer = setInterval(tick, 1000);
+  }
+
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      await action();
+      toast("Код отправлен ещё раз");
+      wait();
+    } catch (error) {
+      toast(error.message, "error");
+      button.disabled = false;
+    }
+  });
+
+  wait();
+  return button;
+}
+
+export const mailboxHint = (config) =>
+  config.mailPreviewUrl &&
+  h(
+    "p",
+    { class: "local-mail" },
+    icon("mail"),
+    h("span", {}, "Это локальный запуск: письмо лежит в ", h("a", { href: config.mailPreviewUrl, target: "_blank", rel: "noopener" }, "почтовом ящике на этом компьютере"), ".")
+  );
 
 // Показывает ошибки сервера у соответствующих полей и общим сообщением.
 export function showFormError(form, error) {
@@ -97,10 +195,15 @@ export const formError = () => h("p", { class: "form-error", role: "alert" });
 // Отправка формы: блокирует кнопку на время запроса и показывает ошибки.
 export function handleSubmit(form, action) {
   form.noValidate = true;
+  let busy = false;
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (busy) return;
+    busy = true;
     const button = form.querySelector('[type="submit"]');
     button.disabled = true;
+    button.classList.add("is-busy");
     form.querySelector(".form-error").textContent = "";
 
     try {
@@ -108,7 +211,9 @@ export function handleSubmit(form, action) {
     } catch (error) {
       showFormError(form, error);
     } finally {
+      busy = false;
       button.disabled = false;
+      button.classList.remove("is-busy");
     }
   });
 }
@@ -124,12 +229,14 @@ export function actionButton(label, action, props = {}) {
       async onclick(event) {
         const button = event.currentTarget;
         button.disabled = true;
+        button.classList.add("is-busy");
         try {
           await action();
         } catch (error) {
           toast(error.message, "error");
         } finally {
           button.disabled = false;
+          button.classList.remove("is-busy");
         }
       }
     },

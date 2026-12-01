@@ -1,7 +1,9 @@
-import { api, assetUrl } from "../api.js";
-import { addToCart, inCart } from "../cart.js";
+import { api } from "../api.js";
+import { courseCard } from "../components.js";
 import { h } from "../dom.js";
-import { LEVELS, courseCount, emptyState, formatPrice, lessonCount, toast } from "../ui.js";
+import { getUser } from "../session.js";
+import { LEVELS, courseCount, emptyState } from "../ui.js";
+import { searchForm } from "./home.js";
 
 const FILTERS = ["search", "categoryId", "level", "minPrice", "maxPrice", "sort", "page"];
 const SORTS = {
@@ -10,63 +12,15 @@ const SORTS = {
   price_desc: "Сначала дорогие",
   title: "По названию"
 };
+// Готовые диапазоны понятнее двух числовых полей.
+const PRICES = [
+  ["", "Любая цена", {}],
+  ["free", "Бесплатные", { maxPrice: "0" }],
+  ["cheap", "До 30 000 ₸", { minPrice: "1", maxPrice: "30000" }],
+  ["rich", "Дороже 30 000 ₸", { minPrice: "30001" }]
+];
 
-function cartButton(course) {
-  const button = h("button", { type: "button", class: "button button-small" });
-
-  const paint = () => {
-    const added = inCart(course.id);
-    button.textContent = added ? "В корзине" : "В корзину";
-    button.classList.toggle("is-added", added);
-  };
-
-  button.addEventListener("click", () => {
-    if (inCart(course.id)) {
-      window.location.hash = "#/cart";
-      return;
-    }
-    addToCart(course.id);
-    paint();
-    toast(`Курс «${course.title}» добавлен в корзину`);
-  });
-
-  paint();
-  return button;
-}
-
-export function courseTile(course) {
-  const link = `#/courses/${course.id}`;
-
-  return h(
-    "li",
-    { class: "tile" },
-    h(
-      "a",
-      { class: "tile-cover", href: link, tabindex: "-1", "aria-hidden": "true" },
-      h("img", { src: assetUrl(course.coverUrl), alt: "", loading: "lazy", width: 640, height: 400 }),
-      course.isPublished === false && h("span", { class: "tile-flag" }, "Черновик")
-    ),
-    h("h3", {}, h("a", { href: link }, course.title)),
-    h(
-      "p",
-      { class: "meta" },
-      h("span", {}, course.category.name),
-      h("span", {}, LEVELS[course.level]),
-      h("span", {}, lessonCount(course._count.lessons))
-    ),
-    h(
-      "div",
-      { class: "tile-foot" },
-      h("strong", { class: "price" }, formatPrice(course.price)),
-      cartButton(course)
-    )
-  );
-}
-
-function toHash(params) {
-  const query = params.toString();
-  return query ? `#/?${query}` : "#/";
-}
+const toHash = (params) => (params.size ? `#/catalog?${params}` : "#/catalog");
 
 export async function catalogPage({ query }) {
   const params = new URLSearchParams();
@@ -74,106 +28,56 @@ export async function catalogPage({ query }) {
     if (query.get(name)) params.set(name, query.get(name));
   }
 
-  const [{ data: categories }, result] = await Promise.all([
+  const [{ data: categories }, result, mine] = await Promise.all([
     api.get("/categories"),
-    api.get(`/courses?${params}`).catch((error) => ({ error }))
+    api.get(`/courses?${params}`).catch((error) => ({ error })),
+    getUser() ? api.get("/enrollments/my") : { data: [] }
   ]);
+  const enrolled = new Set(mine.data.map((item) => item.course.id));
 
   // Любое изменение фильтра возвращает на первую страницу.
-  const apply = (changes) => {
+  const withChanges = (changes) => {
     const next = new URLSearchParams(params);
     next.delete("page");
     for (const [name, value] of Object.entries(changes)) {
       if (value) next.set(name, value);
       else next.delete(name);
     }
-    window.location.hash = toHash(next);
+    return toHash(next);
+  };
+  const apply = (changes) => (window.location.hash = withChanges(changes));
+
+  const chip = (label, value) => {
+    const active = (params.get("categoryId") ?? "") === value;
+    return h("li", {}, h("a", { href: withChanges({ categoryId: value }), "aria-current": active ? "true" : null }, label));
   };
 
-  const select = (name, label, options) =>
+  const select = (name, label, options, current, onchange) =>
     h(
       "label",
       { class: "filter" },
       h("span", {}, label),
       h(
         "select",
-        { name, onchange: (event) => apply({ [name]: event.target.value }) },
-        options.map(([value, text]) =>
-          h("option", { value, selected: (params.get(name) ?? "") === String(value) }, text)
-        )
+        { name, onchange: (event) => onchange(event.target.value) },
+        options.map(([value, text]) => h("option", { value, selected: current === value }, text))
       )
     );
 
-  const priceInput = (name, label) =>
-    h(
-      "label",
-      { class: "filter" },
-      h("span", {}, label),
-      h("input", {
-        name,
-        type: "number",
-        min: "0",
-        step: "1000",
-        inputmode: "numeric",
-        value: params.get(name) ?? "",
-        onchange: (event) => apply({ [name]: event.target.value })
-      })
-    );
-
-  const searchForm = h(
-    "form",
-    {
-      class: "search",
-      role: "search",
-      onsubmit(event) {
-        event.preventDefault();
-        apply({ search: event.target.elements.search.value.trim() });
-      }
-    },
-    h("input", {
-      type: "search",
-      name: "search",
-      maxlength: "100",
-      placeholder: "Например, SQL или дизайн",
-      "aria-label": "Поиск по курсам",
-      value: params.get("search") ?? ""
-    }),
-    h("button", { type: "submit", class: "button" }, "Найти")
-  );
-
-  const filtersActive = ["categoryId", "level", "minPrice", "maxPrice"].filter((n) => params.has(n)).length;
-
-  const filters = h(
-    "details",
-    { class: "filters", open: window.matchMedia("(min-width: 880px)").matches || filtersActive > 0 },
-    h("summary", {}, filtersActive ? `Фильтры (${filtersActive})` : "Фильтры"),
-    h(
-      "div",
-      { class: "filters-body" },
-      select("categoryId", "Направление", [
-        ["", "Все направления"],
-        ...categories.map((c) => [c.id, `${c.name} (${c._count.courses})`])
-      ]),
-      select("level", "Уровень", [["", "Любой уровень"], ...Object.entries(LEVELS)]),
-      priceInput("minPrice", "Цена от, ₸"),
-      priceInput("maxPrice", "Цена до, ₸"),
-      params.size > 0 && h("a", { class: "reset", href: "#/" }, "Сбросить всё")
-    )
-  );
+  const price = PRICES.find(
+    ([, , range]) => (range.minPrice ?? "") === (params.get("minPrice") ?? "") && (range.maxPrice ?? "") === (params.get("maxPrice") ?? "")
+  )?.[0] ?? "";
 
   let results;
   if (result.error) {
     results = emptyState("Фильтр не применён", result.error.details.map((d) => d.message).join(". ") || result.error.message, {
-      href: "#/",
+      href: "#/catalog",
       label: "Сбросить фильтры"
-    });
+    }, "search");
   } else if (result.data.length === 0) {
-    results = emptyState("Ничего не нашлось", "Измените запрос или уберите часть фильтров.", {
-      href: "#/",
-      label: "Показать все курсы"
-    });
+    results = emptyState("Ничего не нашлось", "Измените запрос или уберите часть фильтров.", { href: "#/catalog", label: "Показать все курсы" }, "search");
   } else {
-    results = h("ul", { class: "tiles" }, result.data.map(courseTile));
+    results = h("ul", { class: "cards" }, result.data.map((course) => courseCard(course, enrolled.has(course.id))));
   }
 
   const pager = () => {
@@ -199,35 +103,28 @@ export async function catalogPage({ query }) {
 
   return h(
     "div",
-    {},
-    h(
-      "section",
-      { class: "hero" },
-      h(
-        "div",
-        { class: "wrap" },
-        h("h1", {}, "Курсы с понятной программой"),
-        h("p", {}, "Откройте программу по урокам, выберите курсы и оформите одну заявку."),
-        searchForm
-      )
-    ),
+    { class: "wrap catalog" },
+    h("h1", {}, "Курсы"),
+    searchForm(params.get("search") ?? "", (search) => apply({ search })),
+    h("ul", { class: "chips", "aria-label": "Направления" }, chip("Все", ""), categories.map((c) => chip(c.name, String(c.id)))),
     h(
       "div",
-      { class: "wrap catalog" },
-      filters,
+      { class: "filters" },
+      select("level", "Уровень", [["", "Любой"], ...Object.entries(LEVELS)], params.get("level") ?? "", (level) => apply({ level })),
+      select("price", "Цена", PRICES.map(([value, text]) => [value, text]), price, (value) => {
+        const range = PRICES.find(([key]) => key === value)[2];
+        apply({ minPrice: range.minPrice, maxPrice: range.maxPrice });
+      }),
+      select("sort", "Порядок", Object.entries(SORTS), params.get("sort") ?? "newest", (sort) => apply({ sort }))
+    ),
+    !result.error &&
       h(
-        "section",
-        { "aria-label": "Список курсов" },
-        !result.error &&
-          h(
-            "div",
-            { class: "toolbar" },
-            h("h2", {}, `Найдено: ${courseCount(result.meta.total)}`),
-            select("sort", "Порядок", Object.entries(SORTS))
-          ),
-        results,
-        !result.error && pager()
-      )
-    )
+        "p",
+        { class: "found", role: "status" },
+        `Найдено: ${courseCount(result.meta.total)}`,
+        params.size > 0 && h("a", { href: "#/catalog" }, "Сбросить всё")
+      ),
+    results,
+    !result.error && pager()
   );
 }

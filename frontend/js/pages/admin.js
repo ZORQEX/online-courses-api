@@ -18,6 +18,7 @@ import { orderCard } from "./orders.js";
 const TABS = [
   ["courses", "Курсы"],
   ["orders", "Заявки"],
+  ["authors", "Авторы"],
   ["categories", "Направления"]
 ];
 
@@ -41,6 +42,8 @@ const control = (tag, name, props = {}, ...children) => h(tag, { name, ...props 
 
 const options = (entries, current) =>
   entries.map(([value, label]) => h("option", { value, selected: String(value) === String(current) }, label));
+
+const lines = (value) => value.split("\n").map((line) => line.trim()).filter(Boolean);
 
 // Администратору нужен весь список: читаем его постранично.
 async function allCourses() {
@@ -70,7 +73,7 @@ export async function adminCoursesPage({ refresh }) {
           h("span", {}, course.category.name),
           h("span", {}, formatPrice(course.price)),
           h("span", {}, lessonCount(course._count.lessons)),
-          !course.isPublished && h("span", { class: "tile-flag" }, "Черновик")
+          !course.isPublished && h("span", { class: "flag" }, "Черновик")
         )
       ),
       h(
@@ -107,7 +110,7 @@ export async function adminCoursesPage({ refresh }) {
   );
 }
 
-function courseForm(course, categories, onSaved) {
+function courseForm(course, categories, authors, onSaved) {
   const form = h(
     "form",
     { class: "panel form" },
@@ -120,6 +123,9 @@ function courseForm(course, categories, onSaved) {
       field("Уровень", control("select", "level", {}, options(Object.entries(LEVELS), course?.level ?? "beginner"))),
       field("Направление", control("select", "categoryId", {}, options(categories.map((c) => [c.id, c.name]), course?.categoryId)))
     ),
+    field("Автор", control("select", "authorId", {}, options([["", "Без автора"], ...authors.map((a) => [a.id, a.name])], course?.authorId ?? ""))),
+    field("Чему научится студент", control("textarea", "outcomes", { rows: "4" }, (course?.outcomes ?? []).join("\n")), "Каждый навык с новой строки, не больше восьми."),
+    field("Итоговый проект", control("textarea", "project", { rows: "2", maxlength: "600" }, course?.project ?? ""), "Что студент соберёт к концу курса."),
     h(
       "label",
       { class: "check" },
@@ -137,6 +143,9 @@ function courseForm(course, categories, onSaved) {
       price: data.get("price") === "" ? null : Number(data.get("price")),
       level: data.get("level"),
       categoryId: Number(data.get("categoryId")),
+      authorId: data.get("authorId") ? Number(data.get("authorId")) : null,
+      outcomes: lines(data.get("outcomes")),
+      project: data.get("project"),
       isPublished: data.has("isPublished")
     };
     const { data: saved } = course
@@ -194,7 +203,17 @@ function lessonForm(courseId, lesson, nextPosition, done) {
     { class: "panel form" },
     h("h3", {}, lesson ? `Урок ${lesson.position}` : "Новый урок"),
     field("Название урока", control("input", "title", { value: lesson?.title ?? "", maxlength: "150" })),
-    field("Текст урока", control("textarea", "content", { rows: "6" }, lesson?.content ?? "")),
+    field("Текст урока", control("textarea", "content", { rows: "8" }, lesson?.content ?? ""), "Абзацы разделяйте пустой строкой, пример кода окружайте строками ```."),
+    field("Практическое задание", control("textarea", "task", { rows: "3", maxlength: "1000" }, lesson?.task ?? "")),
+    field("Совет автора", control("textarea", "tip", { rows: "2", maxlength: "500" }, lesson?.tip ?? "")),
+    field("Вопрос мини-теста", control("input", "quizQuestion", { value: lesson?.quizQuestion ?? "", maxlength: "300" }), "Оставьте пустым, если теста нет."),
+    field("Варианты ответа", control("textarea", "quizOptions", { rows: "3" }, (lesson?.quizOptions ?? []).join("\n")), "Каждый вариант с новой строки, от двух до шести."),
+    h(
+      "div",
+      { class: "form-row" },
+      field("Номер верного варианта", control("input", "quizAnswer", { type: "number", min: "1", max: "6", value: lesson?.quizAnswer === null || lesson?.quizAnswer === undefined ? "" : String(lesson.quizAnswer + 1) })),
+      field("Пояснение к ответу", control("input", "quizExplanation", { value: lesson?.quizExplanation ?? "", maxlength: "500" }))
+    ),
     h(
       "div",
       { class: "form-row" },
@@ -204,7 +223,7 @@ function lessonForm(courseId, lesson, nextPosition, done) {
     formError(),
     h(
       "div",
-      { class: "order-actions" },
+      { class: "button-row" },
       h("button", { type: "submit", class: "button" }, lesson ? "Сохранить урок" : "Добавить урок"),
       lesson && h("button", { type: "button", class: "button button-ghost", onclick: done }, "Не менять")
     )
@@ -215,8 +234,15 @@ function lessonForm(courseId, lesson, nextPosition, done) {
       title: data.get("title"),
       content: data.get("content"),
       position: Number(data.get("position")),
-      durationMinutes: Number(data.get("durationMinutes"))
+      durationMinutes: Number(data.get("durationMinutes")),
+      task: data.get("task"),
+      tip: data.get("tip"),
+      quizQuestion: data.get("quizQuestion"),
+      quizOptions: lines(data.get("quizOptions")),
+      quizExplanation: data.get("quizExplanation")
     };
+    // Человек считает варианты с единицы, сервер — с нуля.
+    if (data.get("quizAnswer")) body.quizAnswer = Number(data.get("quizAnswer")) - 1;
     if (lesson) await api.patch(`/lessons/${lesson.id}`, body);
     else await api.post(`/courses/${courseId}/lessons`, body);
     toast(lesson ? "Урок сохранён" : "Урок добавлен");
@@ -286,13 +312,14 @@ async function lessonsEditor(course, refresh) {
 
 export async function adminCourseEditPage({ params, refresh }) {
   const isNew = params.id === "new";
-  const [{ data: categories }, loaded] = await Promise.all([
+  const [{ data: categories }, { data: authors }, loaded] = await Promise.all([
     api.get("/categories"),
+    api.get("/authors"),
     isNew ? null : api.get(`/courses/${params.id}`)
   ]);
   const course = loaded?.data;
 
-  const form = courseForm(course, categories, (saved) => {
+  const form = courseForm(course && { ...course, authorId: course.author?.id }, categories, authors, (saved) => {
     if (isNew) window.location.hash = `#/admin/courses/${saved.id}`;
     else refresh();
   });
@@ -374,7 +401,7 @@ export async function adminCategoriesPage({ refresh }) {
       formError(),
       h(
         "div",
-        { class: "order-actions" },
+        { class: "button-row" },
         h("button", { type: "submit", class: "button" }, category ? "Сохранить" : "Добавить направление"),
         category && h("button", { type: "button", class: "button button-ghost", onclick: refresh }, "Не менять")
       )
@@ -425,6 +452,80 @@ export async function adminCategoriesPage({ refresh }) {
                 if (!(await confirmDialog(`Удалить направление «${category.name}»?`, "Удалить"))) return;
                 await api.delete(`/categories/${category.id}`);
                 toast("Направление удалено");
+                refresh();
+              },
+              { class: "button-ghost button-small is-danger" }
+            )
+          )
+        )
+      )
+    ),
+    editor
+  );
+}
+
+export async function adminAuthorsPage({ refresh }) {
+  const { data: authors } = await api.get("/authors");
+  const editor = h("div", {});
+
+  const authorForm = (author) => {
+    const form = h(
+      "form",
+      { class: "panel form" },
+      h("h3", {}, author ? "Изменение автора" : "Новый автор"),
+      field("Имя", control("input", "name", { value: author?.name ?? "", maxlength: "100" })),
+      field("Чем занимается", control("input", "headline", { value: author?.headline ?? "", maxlength: "150" })),
+      field("О себе", control("textarea", "bio", { rows: "4", maxlength: "1000" }, author?.bio ?? "")),
+      field("Цитата", control("textarea", "quote", { rows: "2", maxlength: "300" }, author?.quote ?? "")),
+      formError(),
+      h(
+        "div",
+        { class: "button-row" },
+        h("button", { type: "submit", class: "button" }, author ? "Сохранить" : "Добавить автора"),
+        author && h("button", { type: "button", class: "button button-ghost", onclick: refresh }, "Не менять")
+      )
+    );
+
+    handleSubmit(form, async (data) => {
+      const body = Object.fromEntries(data);
+      if (author) await api.patch(`/authors/${author.id}`, body);
+      else await api.post("/authors", body);
+      toast(author ? "Автор сохранён" : "Автор добавлен");
+      refresh();
+    });
+
+    return form;
+  };
+
+  editor.append(authorForm(null));
+
+  return adminShell(
+    "authors",
+    h(
+      "ul",
+      { class: "lines" },
+      authors.map((author) =>
+        h(
+          "li",
+          { class: "line line-text" },
+          h("div", { class: "line-body" }, h("strong", {}, author.name), h("p", { class: "meta" }, h("span", {}, author.headline), h("span", {}, `Курсов: ${author._count.courses}`))),
+          h(
+            "div",
+            { class: "line-actions" },
+            actionButton(
+              "Изменить",
+              () => {
+                editor.replaceChildren(authorForm(author));
+                editor.scrollIntoView({ behavior: "smooth", block: "start" });
+              },
+              { class: "button-ghost button-small" }
+            ),
+            actionButton(
+              "Удалить",
+              async () => {
+                if (!(await confirmDialog(`Удалить автора «${author.name}»?`, "Удалить"))) return;
+                await api.delete(`/authors/${author.id}`);
+                toast("Автор удалён");
                 refresh();
               },
               { class: "button-ghost button-small is-danger" }

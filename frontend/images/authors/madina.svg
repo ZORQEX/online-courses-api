@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Аватар автора">
+<rect width="100" height="100" fill="#c2452d"/>
+<circle cx="50" cy="17" r="11" fill="#2b1b12"/>
+<path d="M18 100c2-21 17-29 32-29s30 8 32 29z" fill="#ffe3d6"/>
+<path d="M43 60h14v14c-4 5-10 5-14 0z" fill="#d79a74"/>
+<ellipse cx="50" cy="46" rx="20" ry="22" fill="#d79a74"/>
+<path d="M30 43c0-18 9-23 20-23s20 5 20 23c-5-9-11-12-20-12s-15 3-20 12z" fill="#2b1b12"/>
+<circle cx="42" cy="48" r="2.2" fill="#1b2438"/><circle cx="58" cy="48" r="2.2" fill="#1b2438"/>
+<path d="M43 57c4 4 10 4 14 0" fill="none" stroke="#1b2438" stroke-width="2" stroke-linecap="round"/>
+</svg>

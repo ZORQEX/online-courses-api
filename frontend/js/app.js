@@ -1,41 +1,60 @@
 import { api } from "./api.js";
 import { getCart, onCartChange } from "./cart.js";
+import { avatar } from "./components.js";
 import { h } from "./dom.js";
+import { icon } from "./icons.js";
 import {
+  adminAuthorsPage,
   adminCategoriesPage,
   adminCourseEditPage,
   adminCoursesPage,
   adminOrdersPage
 } from "./pages/admin.js";
-import { loginPage, registerPage } from "./pages/auth.js";
+import { authorPage } from "./pages/author.js";
+import { forgotPage, loginPage, registerPage, verifyPage } from "./pages/auth.js";
 import { cartPage } from "./pages/cart.js";
 import { catalogPage } from "./pages/catalog.js";
+import { certificatePage } from "./pages/certificate.js";
 import { coursePage } from "./pages/course.js";
-import { lessonPage, myCoursesPage } from "./pages/learn.js";
+import { homePage } from "./pages/home.js";
+import { myCoursesPage } from "./pages/learn.js";
+import { lessonPage } from "./pages/lesson.js";
 import { ordersPage } from "./pages/orders.js";
-import { endSession, getToken, getUser, isAdmin, onSessionChange, updateUser } from "./session.js";
-import { emptyState, toast } from "./ui.js";
+import { payPage, receiptPage } from "./pages/pay.js";
+import { profilePage } from "./pages/profile.js";
+import { getToken, getUser, isAdmin, onSessionChange, updateUser } from "./session.js";
+import { emptyState } from "./ui.js";
 
 // access: "auth" — нужен вход, "admin" — нужна роль администратора.
 // Это только удобство интерфейса: настоящие права проверяет сервер.
 const ROUTES = [
-  { pattern: "/", page: catalogPage, title: "Каталог" },
+  { pattern: "/", page: homePage, title: "Онлайн-курсы" },
+  { pattern: "/catalog", page: catalogPage, title: "Курсы" },
   { pattern: "/courses/:id", page: coursePage, title: "Курс" },
+  { pattern: "/authors/:id", page: authorPage, title: "Автор" },
   { pattern: "/login", page: loginPage, title: "Вход" },
   { pattern: "/register", page: registerPage, title: "Регистрация" },
+  { pattern: "/verify", page: verifyPage, title: "Подтверждение почты" },
+  { pattern: "/forgot", page: forgotPage, title: "Восстановление пароля" },
   { pattern: "/cart", page: cartPage, title: "Корзина" },
+  { pattern: "/pay/:id", page: payPage, title: "Оплата", access: "auth" },
+  { pattern: "/receipt/:id", page: receiptPage, title: "Чек", access: "auth" },
   { pattern: "/orders", page: ordersPage, title: "Мои заявки", access: "auth" },
-  { pattern: "/learn", page: myCoursesPage, title: "Мои курсы", access: "auth" },
+  { pattern: "/learn", page: myCoursesPage, title: "Моё обучение", access: "auth" },
   { pattern: "/lessons/:id", page: lessonPage, title: "Урок", access: "auth" },
+  { pattern: "/certificate/:code", page: certificatePage, title: "Сертификат" },
+  { pattern: "/profile", page: profilePage, title: "Профиль", access: "auth" },
   { pattern: "/admin", page: adminCoursesPage, title: "Управление", access: "admin" },
   { pattern: "/admin/courses", page: adminCoursesPage, title: "Управление курсами", access: "admin" },
   { pattern: "/admin/courses/:id", page: adminCourseEditPage, title: "Редактирование курса", access: "admin" },
   { pattern: "/admin/orders", page: adminOrdersPage, title: "Заявки", access: "admin" },
+  { pattern: "/admin/authors", page: adminAuthorsPage, title: "Авторы", access: "admin" },
   { pattern: "/admin/categories", page: adminCategoriesPage, title: "Направления", access: "admin" }
 ];
 
 const main = document.getElementById("main");
 const nav = document.getElementById("nav");
+const tabbar = document.getElementById("tabbar");
 
 function match(path) {
   const parts = path.split("/").filter(Boolean);
@@ -66,42 +85,37 @@ function renderNav() {
   const user = getUser();
   const count = getCart().length;
 
-  const link = (href, label, extra) =>
-    h(
-      "a",
-      {
-        href: `#${href}`,
-        "aria-current": (href === "/" ? path === "/" : path.startsWith(href)) ? "page" : null
-      },
-      label,
-      extra
-    );
+  const isCurrent = (prefixes) =>
+    prefixes.some((prefix) => (prefix === "/" ? path === "/" : path.startsWith(prefix))) ? "page" : null;
+  const badge = () => count > 0 && h("span", { class: "badge" }, String(count));
+  const link = (href, label, prefixes = [href], ...extra) =>
+    h("a", { href: `#${href}`, "aria-current": isCurrent(prefixes) }, label, extra);
 
   nav.replaceChildren(
     ...[
-      link("/", "Каталог"),
-      user && link("/learn", "Мои курсы"),
-      user && link("/orders", "Мои заявки"),
+      link("/catalog", "Курсы", ["/catalog", "/courses"]),
+      user && link("/learn", "Моё обучение", ["/learn", "/lessons"]),
+      user && link("/orders", "Заявки"),
       isAdmin() && link("/admin", "Управление"),
-      link("/cart", "Корзина", count > 0 && h("span", { class: "badge" }, String(count))),
+      h("a", { class: "nav-cart", href: "#/cart", "aria-current": isCurrent(["/cart", "/pay"]), "aria-label": `Корзина: ${count}` }, icon("cart", 22), badge()),
       user
-        ? h(
-            "button",
-            {
-              type: "button",
-              class: "nav-button",
-              title: `${user.name} (${user.email})`,
-              onclick() {
-                endSession();
-                toast("Вы вышли из учётной записи");
-                window.location.hash = "#/";
-                render();
-              }
-            },
-            "Выйти"
-          )
-        : link("/login", "Войти")
+        ? h("a", { class: "nav-user", href: "#/profile", "aria-current": isCurrent(["/profile"]), title: user.email }, avatar(user, 32), h("span", {}, user.name.split(" ")[0]))
+        : h("a", { class: "button button-small", href: "#/login" }, "Войти")
     ].filter(Boolean)
+  );
+
+  // Нижние вкладки на телефоне: главные разделы под большим пальцем.
+  const tab = (href, name, label, prefixes = [href], extra) =>
+    h("a", { href: `#${href}`, "aria-current": isCurrent(prefixes) }, h("span", {}, icon(name, 22), extra), label);
+
+  tabbar.replaceChildren(
+    tab("/", "home", "Главная"),
+    tab("/catalog", "grid", "Курсы", ["/catalog", "/courses"]),
+    tab(user ? "/learn" : "/login?next=/learn", "book", "Учёба", ["/learn", "/lessons"]),
+    tab("/cart", "cart", "Корзина", ["/cart", "/pay"], badge()),
+    user
+      ? tab("/profile", "user", "Профиль", ["/profile", "/orders", "/admin"])
+      : tab("/login", "user", "Войти", ["/login", "/register", "/verify"])
   );
 }
 
@@ -123,7 +137,7 @@ async function render({ keepScroll = false } = {}) {
   };
 
   const message = (title, text) =>
-    h("div", { class: "wrap narrow" }, emptyState(title, text, { href: "#/", label: "В каталог" }));
+    h("div", { class: "wrap narrow" }, emptyState(title, text, { href: "#/catalog", label: "К курсам" }, "search"));
 
   if (!found) {
     show(message("Страницы нет", "Проверьте адрес или откройте каталог."), "Страницы нет");
@@ -131,6 +145,7 @@ async function render({ keepScroll = false } = {}) {
   }
 
   const { route, params } = found;
+  document.body.dataset.page = route.pattern.split("/")[1] || "home";
 
   if (route.access && !getToken()) {
     window.location.hash = `#/login?reason=auth&next=${encodeURIComponent(path)}`;
