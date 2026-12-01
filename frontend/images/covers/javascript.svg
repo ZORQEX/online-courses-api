@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="JavaScript">
+<rect width="640" height="400" fill="#f2b705"/>
+<g stroke="#ffffff" stroke-opacity=".09" stroke-width="2"><path d="M104 0V400"/><path d="M144 0V400"/><path d="M184 0V400"/><path d="M224 0V400"/><path d="M264 0V400"/><path d="M304 0V400"/><path d="M344 0V400"/><path d="M384 0V400"/><path d="M424 0V400"/><path d="M464 0V400"/><path d="M504 0V400"/><path d="M544 0V400"/><path d="M584 0V400"/><path d="M624 0V400"/><path d="M72 40H640"/><path d="M72 80H640"/><path d="M72 120H640"/><path d="M72 160H640"/><path d="M72 200H640"/><path d="M72 240H640"/><path d="M72 280H640"/><path d="M72 320H640"/><path d="M72 360H640"/></g>
+<rect width="72" height="400" fill="#b78903"/>
+<path d="M54 0V400" stroke="#ffffff" stroke-opacity=".35" stroke-width="3" stroke-dasharray="10 12"/>
+<rect x="140" y="92" width="432" height="216" rx="10" fill="#ffffff"/>
+<text x="356" y="206" font-family="'JetBrains Mono','DejaVu Sans Mono',Consolas,monospace" font-size="76" font-weight="700" text-anchor="middle" fill="#b78903">{ }</text>
+<path d="M196 236H516" stroke="#f2b705" stroke-opacity=".45" stroke-width="3"/>
+<text x="356" y="276" font-family="'Golos Text',Arial,sans-serif" font-size="30" text-anchor="middle" fill="#3d465c">JavaScript</text>
+</svg>

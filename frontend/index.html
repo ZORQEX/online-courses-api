@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Конспект — онлайн-курсы</title>
+  <meta name="description" content="Каталог онлайн-курсов: программы уроков, заявки на обучение и личный кабинет студента.">
+  <link rel="icon" href="images/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/golos-text-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">К содержимому</a>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="#/">
+        <img src="images/favicon.svg" alt="" width="28" height="28">
+        <span>Конспект</span>
+      </a>
+      <nav id="nav" class="nav" aria-label="Основное меню"></nav>
+    </div>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <p>Учебный проект: система управления онлайн-курсами.</p>
+      <p><a href="api/health">Состояние сервера</a></p>
+    </div>
+  </footer>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript><p class="wrap">Для работы сайта нужен JavaScript.</p></noscript>
+</body>
+</html>

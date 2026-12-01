@@ -1,0 +1,101 @@
+import { api, assetUrl } from "../api.js";
+import { getCart, removeFromCart } from "../cart.js";
+import { h } from "../dom.js";
+import { getUser } from "../session.js";
+import { actionButton, courseCount, emptyState, formatPrice, toast } from "../ui.js";
+
+export async function cartPage({ refresh }) {
+  const ids = getCart();
+
+  const loaded = await Promise.all(
+    ids.map((id) =>
+      api.get(`/courses/${id}`).then(
+        ({ data }) => data,
+        (error) => {
+          if (error.status === 404) return { id, missing: true };
+          throw error;
+        }
+      )
+    )
+  );
+
+  // Удалённые и снятые с публикации курсы убираются из корзины.
+  const missing = loaded.filter((course) => course.missing).map((course) => course.id);
+  if (missing.length) removeFromCart(...missing);
+
+  const mine = getUser() ? (await api.get("/enrollments/my")).data : [];
+  const enrolled = new Set(mine.map((item) => item.course.id));
+
+  const courses = loaded.filter((course) => !course.missing);
+  const taken = courses.filter((course) => enrolled.has(course.id));
+  const payable = courses.filter((course) => !enrolled.has(course.id));
+  const total = payable.reduce((sum, course) => sum + course.price, 0);
+
+  if (courses.length === 0) {
+    return h(
+      "div",
+      { class: "wrap narrow" },
+      h("h1", {}, "Корзина"),
+      missing.length > 0 && h("p", { class: "notice" }, "Часть курсов больше недоступна и убрана из корзины."),
+      emptyState("Корзина пуста", "Добавьте курсы из каталога, чтобы оформить заявку.", {
+        href: "#/",
+        label: "Выбрать курс"
+      })
+    );
+  }
+
+  const row = (course) =>
+    h(
+      "li",
+      { class: "line" },
+      h("img", { src: assetUrl(course.coverUrl), alt: "", width: 96, height: 60 }),
+      h(
+        "div",
+        { class: "line-body" },
+        h("a", { href: `#/courses/${course.id}` }, course.title),
+        enrolled.has(course.id) && h("p", { class: "field-error" }, "Вы уже записаны на этот курс")
+      ),
+      h("strong", { class: "price" }, formatPrice(course.price)),
+      actionButton(
+        "Убрать",
+        () => {
+          removeFromCart(course.id);
+          refresh();
+        },
+        { class: "button-ghost button-small" }
+      )
+    );
+
+  const checkout = getUser()
+    ? actionButton(
+        "Оформить заявку",
+        async () => {
+          const courseIds = payable.map((course) => course.id);
+          const { data } = await api.post("/orders", { courseIds });
+          removeFromCart(...courseIds);
+          toast(
+            data.status === "paid"
+              ? "Готово: бесплатные курсы уже открыты"
+              : `Заявка № ${data.id} оформлена. Уроки откроются после подтверждения оплаты.`
+          );
+          window.location.hash = "#/orders";
+        },
+        { class: "button-wide", disabled: payable.length === 0 }
+      )
+    : h("a", { class: "button button-wide", href: "#/login?next=/cart" }, "Войти и оформить");
+
+  return h(
+    "div",
+    { class: "wrap narrow" },
+    h("h1", {}, "Корзина"),
+    missing.length > 0 && h("p", { class: "notice" }, "Часть курсов больше недоступна и убрана из корзины."),
+    h("ul", { class: "lines" }, courses.map(row)),
+    h(
+      "div",
+      { class: "summary" },
+      h("p", {}, h("span", {}, courseCount(payable.length)), h("strong", { class: "price price-large" }, formatPrice(total))),
+      taken.length > 0 && h("p", { class: "hint" }, "Курсы, на которые вы уже записаны, в сумму не входят."),
+      checkout
+    )
+  );
+}
