@@ -23,6 +23,14 @@ as_app() {
   runuser -u courses -- env HOME="$DATA_DIR" bash -c "cd '$release' && set -a && . '$ENV_FILE' && set +a && $1"
 }
 
+# Переменные, появившиеся в новых версиях, добавляются, если их ещё нет.
+add_setting() {
+  grep -q "^$1=" "$ENV_FILE" || echo "$1=\"$2\"" >> "$ENV_FILE"
+}
+# Службе разрешена запись только в $DATA_DIR, поэтому письма должны сохраняться там.
+add_setting MAIL_TRANSPORT file
+add_setting MAIL_OUTBOX_DIR "$DATA_DIR/outbox"
+
 echo "== Резервная копия базы"
 runuser -u postgres -- pg_dump -Fc online_courses > "$BACKUPS/$stamp.dump"
 chmod 600 "$BACKUPS/$stamp.dump"
@@ -31,7 +39,7 @@ echo "$BACKUPS/$stamp.dump"
 echo "== Код"
 if [ -d "$SOURCE" ]; then
   install -d "$release"
-  tar -C "$SOURCE" --exclude=node_modules --exclude=.git --exclude=.env --exclude=.env.test --exclude=coverage -cf - . |
+  tar -C "$SOURCE" --exclude=node_modules --exclude=.git --exclude=.env --exclude=.env.test --exclude=coverage --exclude=./storage/outbox -cf - . |
     tar -C "$release" -xf -
 else
   git clone --quiet --depth 1 --branch "$REF" "$SOURCE" "$release"

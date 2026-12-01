@@ -77,6 +77,16 @@ await check("POST /api/courses без токена → 401", async () => {
   expect(status === 401, `статус ${status}`);
 });
 
+await check("GET /api/authors → 200, есть авторы", async () => {
+  const { status, body } = await call("/api/authors");
+  expect(status === 200 && body.data.length > 0, `статус ${status}`);
+});
+
+await check("GET /api/config → 200, оплата в тестовом режиме", async () => {
+  const { status, body } = await call("/api/config");
+  expect(status === 200 && body.data.payments.mode === "test", `статус ${status}`);
+});
+
 await check("главная страница клиента отдаётся", async () => {
   const response = await fetch(`${base}/`, { signal: AbortSignal.timeout(10_000) });
   expect(response.ok && (await response.text()).includes("Конспект"), `статус ${response.status}`);

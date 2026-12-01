@@ -27,6 +27,23 @@ services:
         value: "1"
       - key: PRISMA_HIDE_UPDATE_MESSAGE
         value: "1"
+      # Почта для кодов подтверждения. Бесплатный Render блокирует порты 25, 465 и 587,
+      # поэтому нужен почтовый сервис с портом 2525 (или платный тариф).
+      - key: MAIL_TRANSPORT
+        value: smtp
+      - key: SMTP_PORT
+        value: "2525"
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # Адрес опубликованного сайта, например https://online-courses-api.onrender.com
+      - key: APP_URL
+        sync: false
       # Значения вводятся вручную в панели Render и в репозиторий не попадают.
       - key: SEED_ADMIN_PASSWORD
         sync: false

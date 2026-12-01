@@ -56,6 +56,16 @@ CORS_ORIGINS=""
 TRUST_PROXY="1"
 PRISMA_HIDE_UPDATE_MESSAGE="1"
 UPLOAD_DIR="$DATA_DIR/covers"
+# Почта: пока SMTP не настроен, письма складываются в MAIL_OUTBOX_DIR.
+# Для настоящей отправки: MAIL_TRANSPORT="smtp" и заполните SMTP_*.
+MAIL_TRANSPORT="file"
+MAIL_OUTBOX_DIR="$DATA_DIR/outbox"
+SMTP_HOST=""
+SMTP_PORT="465"
+SMTP_USER=""
+SMTP_PASSWORD=""
+MAIL_FROM=""
+APP_URL="http://$(hostname -I | awk '{print $1}')"
 SEED_ADMIN_PASSWORD="Admin-$(openssl rand -hex 6)"
 SEED_USER_PASSWORD="Student-$(openssl rand -hex 6)"
 ENV
