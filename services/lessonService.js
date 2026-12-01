@@ -1,13 +1,38 @@
 import { prisma } from "../config/prisma.js";
-import { conflict, forbidden, notFound } from "../errors/AppError.js";
+import { badRequest, conflict, forbidden, notFound } from "../errors/AppError.js";
 import { canViewCourse } from "./courseAccess.js";
+import { progressService } from "./progressService.js";
 
 const NOT_FOUND = "Урок не найден";
 const DUPLICATE = "В этом курсе уже есть урок с таким номером";
 
-const outline = { id: true, courseId: true, title: true, position: true, durationMinutes: true };
+// Приводит поля мини-теста в согласованное состояние: вопрос, 2–6 вариантов и номер верного.
+// Пустой вопрос удаляет тест целиком.
+export function normalizeQuiz(data, current = {}) {
+  const merged = { ...current, ...data };
+  const touched = ["quizQuestion", "quizOptions", "quizAnswer", "quizExplanation"].some(
+    (key) => data[key] !== undefined
+  );
+  if (!touched) return data;
 
-export function createLessonService({ db }) {
+  if (!merged.quizQuestion) {
+    return { ...data, quizQuestion: null, quizOptions: [], quizAnswer: null, quizExplanation: null };
+  }
+
+  const options = merged.quizOptions ?? [];
+  if (options.length < 2) {
+    throw badRequest("Для мини-теста нужны хотя бы два варианта ответа");
+  }
+  if (!Number.isInteger(merged.quizAnswer) || merged.quizAnswer >= options.length) {
+    throw badRequest("Укажите номер верного варианта (с нуля)");
+  }
+
+  return data;
+}
+
+const hideAnswer = ({ quizAnswer, quizExplanation, ...lesson }) => lesson;
+
+export function createLessonService({ db, progress }) {
   async function findCourse(courseId, viewer) {
     const course = await db.course.findUnique({
       where: { id: courseId },
@@ -37,32 +62,69 @@ export function createLessonService({ db }) {
     return enrollment !== null;
   }
 
+  async function findAllowed(id, user) {
+    const lesson = await findOrFail(id);
+
+    if (user.role !== "admin" && !(await hasAccess(user.id, lesson.courseId))) {
+      throw forbidden("Урок доступен после оплаты заявки на этот курс");
+    }
+
+    return lesson;
+  }
+
   return {
     async listByCourse(courseId, viewer) {
       await findCourse(courseId, viewer);
 
-      return db.lesson.findMany({
+      const lessons = await db.lesson.findMany({
         where: { courseId },
         orderBy: { position: "asc" },
-        select: outline
+        select: {
+          id: true,
+          courseId: true,
+          title: true,
+          position: true,
+          durationMinutes: true,
+          progress: { where: { userId: viewer?.id ?? 0 }, select: { userId: true } }
+        }
       });
+
+      return lessons.map(({ progress: done, ...lesson }) => ({
+        ...lesson,
+        completed: done.length > 0
+      }));
     },
 
     async getById(id, user) {
-      const lesson = await findOrFail(id);
+      const lesson = await findAllowed(id, user);
+      const done = await db.lessonProgress.findUnique({
+        where: { userId_lessonId: { userId: user.id, lessonId: id } }
+      });
 
-      if (user.role !== "admin" && !(await hasAccess(user.id, lesson.courseId))) {
-        throw forbidden("Урок доступен после оплаты заявки на этот курс");
+      // Номер верного ответа видит только администратор: иначе тест не имеет смысла.
+      const visible = user.role === "admin" ? lesson : hideAnswer(lesson);
+      return { ...visible, completed: done !== null };
+    },
+
+    // Урок засчитывается после верного ответа на мини-тест (или сразу, если теста нет).
+    async answer(id, user, answer) {
+      const lesson = await findAllowed(id, user);
+
+      if (lesson.quizQuestion) {
+        if (answer === undefined) throw badRequest("Выберите вариант ответа");
+        if (answer >= lesson.quizOptions.length) throw badRequest("Такого варианта нет");
+        if (answer !== lesson.quizAnswer) return { correct: false };
       }
 
-      return lesson;
+      const result = await progress.complete(user, lesson);
+      return { correct: true, explanation: lesson.quizExplanation, ...result };
     },
 
     async create(courseId, data) {
       await findCourse(courseId, { role: "admin" });
 
       try {
-        return await db.lesson.create({ data: { ...data, courseId } });
+        return await db.lesson.create({ data: { ...normalizeQuiz(data), courseId } });
       } catch (error) {
         if (error.code === "P2002") throw conflict(DUPLICATE);
         throw error;
@@ -70,10 +132,10 @@ export function createLessonService({ db }) {
     },
 
     async update(id, data) {
-      await findOrFail(id);
+      const current = await findOrFail(id);
 
       try {
-        return await db.lesson.update({ where: { id }, data });
+        return await db.lesson.update({ where: { id }, data: normalizeQuiz(data, current) });
       } catch (error) {
         if (error.code === "P2002") throw conflict(DUPLICATE);
         throw error;
@@ -87,4 +149,4 @@ export function createLessonService({ db }) {
   };
 }
 
-export const lessonService = createLessonService({ db: prisma });
+export const lessonService = createLessonService({ db: prisma, progress: progressService });

@@ -3,13 +3,25 @@ import * as auth from "../controllers/authController.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireJson } from "../middleware/requireJson.js";
 import { validate } from "../middleware/validate.js";
-import { loginRules, registerRules } from "../validators/authValidators.js";
+import {
+  emailRules,
+  loginRules,
+  registerRules,
+  resetRules,
+  verifyRules
+} from "../validators/authValidators.js";
 
-export function createAuthRoutes(authLimiter) {
+export function createAuthRoutes({ authLimiter, codeLimiter }) {
   const router = Router();
+  const handle = (path, limiter, rules, handler) =>
+    router.post(path, limiter, requireJson, validate(rules), handler);
 
-  router.post("/register", authLimiter, requireJson, validate(registerRules), auth.register);
-  router.post("/login", authLimiter, requireJson, validate(loginRules), auth.login);
+  handle("/register", authLimiter, registerRules, auth.register);
+  handle("/login", authLimiter, loginRules, auth.login);
+  handle("/verify", codeLimiter, verifyRules, auth.verify);
+  handle("/resend", codeLimiter, emailRules, auth.resend);
+  handle("/password/forgot", codeLimiter, emailRules, auth.forgotPassword);
+  handle("/password/reset", codeLimiter, resetRules, auth.resetPassword);
   router.get("/me", requireAuth, auth.me);
 
   return router;

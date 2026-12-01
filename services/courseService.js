@@ -6,19 +6,42 @@ import { imageService } from "./imageService.js";
 const NOT_FOUND = "Курс не найден";
 const DUPLICATE = "Курс с таким названием уже существует";
 
+const category = { select: { id: true, name: true, slug: true } };
+
 const listInclude = {
-  category: { select: { id: true, name: true, slug: true } },
+  category,
+  author: { select: { id: true, name: true, headline: true, avatarUrl: true } },
   _count: { select: { lessons: true } }
 };
 
 // Содержимое уроков в карточке курса не отдаётся — только программа.
 const cardInclude = {
-  category: { select: { id: true, name: true, slug: true } },
+  category,
+  author: true,
   lessons: {
     orderBy: { position: "asc" },
-    select: { id: true, title: true, position: true, durationMinutes: true }
+    select: {
+      id: true,
+      title: true,
+      position: true,
+      durationMinutes: true,
+      task: true,
+      quizQuestion: true
+    }
   }
 };
+
+// Вместо текстов задания и вопроса гостю сообщается только, что они есть.
+function presentCard({ lessons = [], ...course }) {
+  return {
+    ...course,
+    lessons: lessons.map(({ task, quizQuestion, ...lesson }) => ({
+      ...lesson,
+      hasTask: Boolean(task),
+      hasQuiz: Boolean(quizQuestion)
+    }))
+  };
+}
 
 const SORT_ORDERS = {
   newest: [{ createdAt: "desc" }, { id: "desc" }],
@@ -65,6 +88,12 @@ export function createCourseService({ db, images }) {
     if (!category) throw badRequest(`Категория ${categoryId} не существует`);
   }
 
+  async function ensureAuthor(authorId) {
+    if (authorId === undefined || authorId === null) return;
+    const author = await db.author.findUnique({ where: { id: authorId }, select: { id: true } });
+    if (!author) throw badRequest(`Автор ${authorId} не существует`);
+  }
+
   function translate(error) {
     if (error.code === "P2002") return conflict(DUPLICATE);
     return error;
@@ -100,14 +129,15 @@ export function createCourseService({ db, images }) {
         throw notFound(NOT_FOUND);
       }
 
-      return course;
+      return presentCard(course);
     },
 
     async create(data) {
       await ensureCategory(data.categoryId);
+      await ensureAuthor(data.authorId);
 
       try {
-        return await db.course.create({ data, include: cardInclude });
+        return presentCard(await db.course.create({ data, include: cardInclude }));
       } catch (error) {
         throw translate(error);
       }
@@ -116,9 +146,10 @@ export function createCourseService({ db, images }) {
     async update(id, data) {
       await findOrFail(id);
       if (data.categoryId !== undefined) await ensureCategory(data.categoryId);
+      await ensureAuthor(data.authorId);
 
       try {
-        return await db.course.update({ where: { id }, data, include: cardInclude });
+        return presentCard(await db.course.update({ where: { id }, data, include: cardInclude }));
       } catch (error) {
         throw translate(error);
       }
@@ -155,7 +186,7 @@ export function createCourseService({ db, images }) {
       }
 
       await images.removeCover(course.coverUrl);
-      return updated;
+      return presentCard(updated);
     }
   };
 }

@@ -9,6 +9,12 @@ const server = createApp().listen(env.port, env.host, (error) => {
   }
 
   console.log(`Server is running on http://${env.host}:${env.port} (${env.nodeEnv})`);
+
+  if (env.nodeEnv === "production" && env.mail.transport !== "smtp") {
+    console.warn(
+      "Внимание: SMTP не настроен (SMTP_HOST). Письма пишутся в файлы, коды пользователям не придут."
+    );
+  }
 });
 
 let stopping = false;

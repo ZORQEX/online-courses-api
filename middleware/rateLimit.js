@@ -21,3 +21,7 @@ export const createApiLimiter = (limit = env.rateLimitMax) =>
 
 export const createAuthLimiter = (limit = env.authRateLimitMax) =>
   createLimiter(limit, "Слишком много попыток входа и регистрации, повторите через 15 минут");
+
+// Ввод и повторная отправка кодов, оплата.
+export const createCodeLimiter = (limit = env.codeRateLimitMax) =>
+  createLimiter(limit, "Слишком много попыток с кодами, повторите через 15 минут");

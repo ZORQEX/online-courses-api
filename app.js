@@ -50,7 +50,7 @@ export function createApp(options = {}) {
 
   // Обложки можно показывать и клиенту с другого адреса (см. CORS_ORIGINS).
   app.use(
-    [COVER_URL_PREFIX, "/images/covers"],
+    [COVER_URL_PREFIX, "/images/covers", "/images/authors"],
     helmet.crossOriginResourcePolicy({ policy: "cross-origin" })
   );
   app.use(COVER_URL_PREFIX, express.static(resolve(env.uploadDir), { index: false, dotfiles: "deny" }));

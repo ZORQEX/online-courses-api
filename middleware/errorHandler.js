@@ -33,7 +33,7 @@ function describe(error) {
 
 // Единственное место, где формируются ответы об ошибках.
 export function errorHandler(error, req, res, next) {
-  const { status, message, details } = describe(error);
+  const { status, message, details, code } = describe(error);
 
   if (status >= 500) {
     console.error(`${req.method} ${req.originalUrl}`, error);
@@ -43,5 +43,7 @@ export function errorHandler(error, req, res, next) {
 
   if (status === 401) res.set("WWW-Authenticate", "Bearer");
 
-  res.status(status).json({ error: { status, message, ...(details && { details }) } });
+  res.status(status).json({
+    error: { status, message, ...(code && { code }), ...(details && { details }) }
+  });
 }

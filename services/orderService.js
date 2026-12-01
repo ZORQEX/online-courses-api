@@ -1,6 +1,8 @@
 import { prisma } from "../config/prisma.js";
 import { badRequest, conflict, forbidden, notFound } from "../errors/AppError.js";
 import { publicUserSelect } from "../utils/serialize.js";
+import { mailService } from "./mailService.js";
+import { templates } from "./mailTemplates.js";
 
 const NOT_FOUND = "Заявка не найдена";
 const ALREADY_ENROLLED = "Вы уже записаны на один из выбранных курсов";
@@ -21,6 +23,12 @@ const orderInclude = {
       isActive: true,
       course: { select: { id: true, title: true, coverUrl: true } }
     }
+  },
+  // Состоявшиеся платежи: по ним клиент показывает ссылку на чек.
+  payments: {
+    where: { status: { in: ["succeeded", "refunded"] } },
+    orderBy: { id: "desc" },
+    select: { id: true, status: true, cardBrand: true, cardLast4: true, receiptNumber: true }
   }
 };
 
@@ -29,7 +37,17 @@ const adminOrderInclude = {
   user: { select: publicUserSelect }
 };
 
-export function createOrderService({ db }) {
+export function createOrderService({ db, mailer }) {
+  const titles = (order) => order.enrollments.map((item) => item.course.title);
+
+  // Уведомление не задерживает ответ и не отменяет операцию, если почта недоступна.
+  function notify(userId, build) {
+    mailer.sendLater(async () => {
+      const user = await db.user.findUnique({ where: { id: userId }, select: publicUserSelect });
+      if (user) await mailer.send({ to: user.email, ...build(user) });
+    });
+  }
+
   async function findOrFail(id, include = orderInclude) {
     const order = await db.order.findUnique({ where: { id }, include });
     if (!order) throw notFound(NOT_FOUND);
@@ -42,6 +60,8 @@ export function createOrderService({ db }) {
       throw conflict(`Нельзя изменить статус заявки: ${order.status} → ${status}`);
     }
 
+    let refunded = false;
+
     await db.$transaction(async (tx) => {
       const { count } = await tx.order.updateMany({
         where: { id: order.id, status: order.status },
@@ -51,15 +71,31 @@ export function createOrderService({ db }) {
 
       if (status === "cancelled") {
         await tx.enrollment.updateMany({ where: { orderId: order.id }, data: { isActive: null } });
+        // Незавершённые попытки закрываются, прошедшая оплата помечается возвращённой.
+        await tx.payment.updateMany({
+          where: { orderId: order.id, status: "pending" },
+          data: { status: "failed", failureReason: "Заявка отменена", codeHash: null }
+        });
+        const refund = await tx.payment.updateMany({
+          where: { orderId: order.id, status: "succeeded" },
+          data: { status: "refunded" }
+        });
+        refunded = refund.count > 0;
       }
     });
+
+    if (status === "cancelled") {
+      notify(order.userId, (user) => templates.orderCancelled({ user, order, refunded }));
+    }
   }
 
   return {
     // userId приходит только из проверенного токена, цены — только из базы.
     async create(userId, courseIds) {
+      let created;
+
       try {
-        return await db.$transaction(async (tx) => {
+        created = await db.$transaction(async (tx) => {
           const courses = await tx.course.findMany({
             where: { id: { in: courseIds }, isPublished: true },
             select: { id: true, title: true, price: true }
@@ -104,6 +140,11 @@ export function createOrderService({ db }) {
         if (error.code === "P2002") throw conflict(ALREADY_ENROLLED);
         throw error;
       }
+
+      notify(userId, (user) =>
+        templates.orderCreated({ user, order: created, titles: titles(created) })
+      );
+      return created;
     },
 
     listOwn(userId) {
@@ -152,4 +193,4 @@ export function createOrderService({ db }) {
   };
 }
 
-export const orderService = createOrderService({ db: prisma });
+export const orderService = createOrderService({ db: prisma, mailer: mailService });

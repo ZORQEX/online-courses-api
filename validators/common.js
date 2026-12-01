@@ -58,3 +58,29 @@ export const atLeastOne = (names) =>
   body()
     .custom((value) => names.some((name) => value?.[name] !== undefined))
     .withMessage(`Передайте хотя бы одно поле: ${names.join(", ")}`);
+
+export const code = () =>
+  field("code")
+    .isString()
+    .withMessage("Должна быть строка")
+    .bail()
+    .matches(/^\d{6}$/)
+    .withMessage("Код состоит из 6 цифр");
+
+// Массив коротких непустых строк: варианты ответа, список навыков.
+export const stringList = (name, { min = 0, max, length, optional = true }) =>
+  field(name, optional)
+    .custom(
+      (value) =>
+        Array.isArray(value) &&
+        value.length >= min &&
+        value.length <= max &&
+        value.every(
+          (item) =>
+            typeof item === "string" &&
+            item.trim().length > 0 &&
+            item.length <= length &&
+            !item.includes("\u0000")
+        )
+    )
+    .withMessage(`Массив до ${max} непустых строк, каждая не длиннее ${length} символов`);

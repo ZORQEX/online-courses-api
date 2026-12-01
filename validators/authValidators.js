@@ -1,4 +1,4 @@
-import { text, field } from "./common.js";
+import { code, field, text } from "./common.js";
 
 const email = () =>
   field("email")
@@ -12,9 +12,7 @@ const email = () =>
     .isLength({ max: 254 })
     .withMessage("Слишком длинный email");
 
-export const registerRules = [
-  text("name", { min: 2, max: 100 }),
-  email(),
+const newPassword = () =>
   field("password")
     .isString()
     .withMessage("Должна быть строка")
@@ -24,8 +22,9 @@ export const registerRules = [
     .matches(/\p{L}/u)
     .withMessage("Пароль должен содержать букву")
     .matches(/\d/)
-    .withMessage("Пароль должен содержать цифру")
-];
+    .withMessage("Пароль должен содержать цифру");
+
+export const registerRules = [text("name", { min: 2, max: 100 }), email(), newPassword()];
 
 export const loginRules = [
   email(),
@@ -36,3 +35,7 @@ export const loginRules = [
     .isLength({ min: 1, max: 128 })
     .withMessage("Введите пароль")
 ];
+
+export const emailRules = [email()];
+export const verifyRules = [email(), code()];
+export const resetRules = [email(), code(), newPassword()];
