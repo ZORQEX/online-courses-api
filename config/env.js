@@ -51,9 +51,39 @@ if (corsOrigins.includes("*")) {
   throw new Error("CORS_ORIGINS: перечислите адреса явно, символ * не допускается");
 }
 
+// smtp — настоящая отправка; file — письма в storage/outbox (локально);
+// memory — только для тестов.
+const mailTransports = ["smtp", "file", "memory"];
+const mailTransport =
+  process.env.MAIL_TRANSPORT || (process.env.SMTP_HOST ? "smtp" : nodeEnv === "test" ? "memory" : "file");
+
+if (!mailTransports.includes(mailTransport)) {
+  throw new Error(`MAIL_TRANSPORT должен быть одним из: ${mailTransports.join(", ")}`);
+}
+
+const port = integer("PORT", 3000, { min: 1, max: 65535 });
+const smtpPort = integer("SMTP_PORT", 587, { min: 1, max: 65535 });
+
+const mail = Object.freeze({
+  transport: mailTransport,
+  host: mailTransport === "smtp" ? required("SMTP_HOST") : "",
+  port: smtpPort,
+  // Порт 465 использует TLS с самого начала соединения, 587 переходит на TLS командой STARTTLS.
+  secure: smtpPort === 465,
+  user: process.env.SMTP_USER || "",
+  password: process.env.SMTP_PASSWORD || "",
+  from: process.env.MAIL_FROM || process.env.SMTP_USER || "Конспект <no-reply@localhost>",
+  outboxDir: process.env.MAIL_OUTBOX_DIR || "storage/outbox",
+  // Адрес локального просмотрщика писем (npm run mailbox). Показывается клиенту только локально.
+  previewUrl:
+    mailTransport === "file" && nodeEnv === "development" ? process.env.MAIL_PREVIEW_URL || "" : ""
+});
+
 export const env = Object.freeze({
   nodeEnv,
-  port: integer("PORT", 3000, { min: 1, max: 65535 }),
+  port,
+  mail,
+  appUrl: (process.env.APP_URL || `http://localhost:${port}`).replace(/\/$/, ""),
   host: process.env.HOST || "0.0.0.0",
   databaseUrl: required("DATABASE_URL"),
   jwtSecret,
@@ -65,5 +95,6 @@ export const env = Object.freeze({
   trustProxy: integer("TRUST_PROXY", 0, { max: 5 }),
   uploadDir: process.env.UPLOAD_DIR || "storage/covers",
   rateLimitMax: integer("RATE_LIMIT_MAX", 300, { min: 1 }),
-  authRateLimitMax: integer("AUTH_RATE_LIMIT_MAX", 10, { min: 1 })
+  authRateLimitMax: integer("AUTH_RATE_LIMIT_MAX", 10, { min: 1 }),
+  codeRateLimitMax: integer("CODE_RATE_LIMIT_MAX", 30, { min: 1 })
 });

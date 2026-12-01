@@ -8,5 +8,6 @@ logs/
 *.log
 storage/covers/*
 !storage/covers/.gitkeep
+storage/outbox/
 *.sql.gz
 .DS_Store

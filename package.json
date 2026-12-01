@@ -20,7 +20,8 @@
     "test:unit": "node --env-file-if-exists=.env.test --experimental-vm-modules --disable-warning=ExperimentalWarning node_modules/jest/bin/jest.js --selectProjects unit",
     "test:integration": "node --env-file-if-exists=.env.test --experimental-vm-modules --disable-warning=ExperimentalWarning node_modules/jest/bin/jest.js --selectProjects integration",
     "smoke": "node scripts/smoke-test.js",
-    "test:coverage": "node --env-file-if-exists=.env.test --experimental-vm-modules --disable-warning=ExperimentalWarning node_modules/jest/bin/jest.js --coverage"
+    "test:coverage": "node --env-file-if-exists=.env.test --experimental-vm-modules --disable-warning=ExperimentalWarning node_modules/jest/bin/jest.js --coverage",
+    "mailbox": "node scripts/mailbox.js"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -33,6 +34,7 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
+    "nodemailer": "^10.6.2",
     "pg": "^8.23.1",
     "prisma": "^7.10.1"
   },

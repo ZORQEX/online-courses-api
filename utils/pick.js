@@ -5,3 +5,12 @@ export function pick(source, keys) {
     keys.filter((key) => source?.[key] !== undefined).map((key) => [key, source[key]])
   );
 }
+
+// Пустая строка в необязательном поле означает «убрать значение».
+export function emptyToNull(source, keys) {
+  const result = { ...source };
+  for (const key of keys) {
+    if (result[key] === "") result[key] = null;
+  }
+  return result;
+}
