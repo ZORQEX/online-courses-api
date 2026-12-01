@@ -66,9 +66,18 @@ describe("чтение курсов", () => {
     const response = await api().get(`/api/courses/${data.paid.id}`).expect(200);
 
     expect(response.body.data.lessons).toEqual([
-      { id: data.lesson.id, title: "Первый урок", position: 1, durationMinutes: 20 }
+      {
+        id: data.lesson.id,
+        title: "Первый урок",
+        position: 1,
+        durationMinutes: 20,
+        hasTask: true,
+        hasQuiz: true
+      }
     ]);
-    expect(JSON.stringify(response.body)).not.toContain("Секретный текст");
+    expect(response.body.data.author).toMatchObject({ name: "Автор Тестов" });
+    expect(response.body.data).toMatchObject({ outcomes: ["Проверять API"], project: "Итоговый проект" });
+    expect(JSON.stringify(response.body)).not.toMatch(/Секретн|Сколько будет/);
   });
 
   test("404: курса нет, 400: неверный id", async () => {

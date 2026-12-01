@@ -92,6 +92,7 @@ describe("courseService", () => {
 
   test("новая обложка удаляет прежнюю", async () => {
     db.course.findUnique.mockResolvedValue({ id: 1, coverUrl: "/uploads/covers/old.png" });
+    db.course.update.mockResolvedValue({ id: 1 });
 
     await service.setCover(1, Buffer.from(""));
 
@@ -105,5 +106,23 @@ describe("courseService", () => {
     await expect(service.setCover(1, Buffer.from(""))).rejects.toThrow("db down");
     expect(images.removeCover).toHaveBeenCalledWith("/uploads/covers/new.png");
     expect(images.removeCover).not.toHaveBeenCalledWith("/uploads/covers/old.png");
+  });
+});
+
+describe("courseService: карточка курса", () => {
+  test("вместо текстов задания и вопроса сообщает только об их наличии", async () => {
+    const db = {
+      course: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 1,
+          isPublished: true,
+          lessons: [{ id: 3, title: "Урок", task: "Задание", quizQuestion: null }]
+        })
+      }
+    };
+
+    const course = await createCourseService({ db, images: {} }).getById(1);
+
+    expect(course.lessons).toEqual([{ id: 3, title: "Урок", hasTask: true, hasQuiz: false }]);
   });
 });

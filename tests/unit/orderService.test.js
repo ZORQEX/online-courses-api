@@ -3,6 +3,7 @@ import { createOrderService } from "../../services/orderService.js";
 
 describe("orderService", () => {
   let db;
+  let mailer;
   let service;
 
   const student = { id: 2, role: "user" };
@@ -11,6 +12,7 @@ describe("orderService", () => {
     db = {
       course: { findMany: jest.fn() },
       enrollment: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() },
+      payment: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       order: {
         create: jest.fn(({ data }) => Promise.resolve({ id: 1, ...data })),
         findUnique: jest.fn(),
@@ -19,7 +21,8 @@ describe("orderService", () => {
     };
     // Транзакция выполняет переданную функцию с той же заглушкой базы.
     db.$transaction = jest.fn((work) => work(db));
-    service = createOrderService({ db });
+    mailer = { send: jest.fn(), sendLater: jest.fn() };
+    service = createOrderService({ db, mailer });
   });
 
   const courses = (...prices) => prices.map((price, i) => ({ id: i + 1, title: `Курс ${i + 1}`, price }));
@@ -38,6 +41,7 @@ describe("orderService", () => {
 
   test("нулевая сумма — заявка сразу оплачена", async () => {
     db.course.findMany.mockResolvedValue(courses(0));
+    db.order.create.mockResolvedValue({ id: 1, total: 0, status: "paid", enrollments: [] });
 
     await expect(service.create(2, [1])).resolves.toMatchObject({ total: 0, status: "paid" });
   });
@@ -88,6 +92,18 @@ describe("orderService", () => {
     await service.cancelOwn(1, student);
 
     expect(db.enrollment.updateMany).toHaveBeenCalledWith({ where: { orderId: 1 }, data: { isActive: null } });
+  });
+
+  test("отмена оплаченной заявки помечает платежи возвращёнными и ставит письмо в очередь", async () => {
+    db.order.findUnique.mockResolvedValue({ id: 1, userId: 2, status: "paid" });
+
+    await service.setStatus(1, "cancelled");
+
+    expect(db.payment.updateMany).toHaveBeenCalledWith({
+      where: { orderId: 1, status: "succeeded" },
+      data: { status: "refunded" }
+    });
+    expect(mailer.sendLater).toHaveBeenCalledTimes(1);
   });
 
   test("из cancelled вернуться нельзя", async () => {
