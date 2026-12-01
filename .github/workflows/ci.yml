@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: online_courses_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d online_courses_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    # Значения только для временной базы внутри этого запуска, это не секреты.
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/online_courses_test?schema=public
+      JWT_SECRET: ci-only-secret-ci-only-secret-0123456789
+      PRISMA_HIDE_UPDATE_MESSAGE: "1"
+
+    steps:
+      - name: Получить код
+        uses: actions/checkout@v7
+
+      - name: Установить Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Установить зависимости
+        run: npm ci
+
+      - name: Сгенерировать Prisma Client
+        run: npx prisma generate
+
+      - name: Проверить миграции на пустой базе
+        run: npx prisma migrate deploy
+
+      - name: Запустить тесты
+        run: npm test
