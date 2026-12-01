@@ -1,0 +1,24 @@
+[Unit]
+Description=Online Courses REST API
+Wants=network-online.target postgresql.service
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=courses
+Group=courses
+WorkingDirectory=/opt/online-courses/current
+EnvironmentFile=/etc/online-courses.env
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=5
+
+# Приложению разрешена запись только в папку загруженных файлов.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/online-courses
+
+[Install]
+WantedBy=multi-user.target
