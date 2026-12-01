@@ -1,0 +1,17 @@
+digraph A {
+rankdir=LR; pad=0.2; nodesep=0.3; ranksep=0.35; bgcolor=white;
+node [shape=box, style="rounded,filled", fillcolor="#f2f5fb", color="#1f3a93", fontname="Liberation Sans", fontsize=12, margin="0.14,0.1"];
+edge [fontname="Liberation Sans", fontsize=10, color="#33405e"];
+http [label="HTTP-запрос\nJSON"];
+global [label="Общие middleware\nHelmet, CORS,\nJSON, лимит"];
+mw [label="Middleware маршрута\nJWT, роль,\nпроверка полей"];
+route [label="Route\nадрес и метод"];
+ctrl [label="Controller\nчтение req,\nответ res"];
+svc [label="Service\nбизнес-правила"];
+prisma [label="Prisma ORM\nпараметризованные\nзапросы"];
+db [label="PostgreSQL", shape=cylinder];
+err [label="errorHandler\nединый формат ошибок", fillcolor="#fcebe9", color="#a8231c"];
+http -> global -> route -> mw -> ctrl -> svc -> prisma -> db;
+mw -> err [style=dashed, label="ошибка"];
+svc -> err [style=dashed, label="ошибка"];
+}

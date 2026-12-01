@@ -1,0 +1,193 @@
+# Коллекция запросов (расширение REST Client для VS Code).
+@base = http://localhost:3000
+@adminPassword = ЗАМЕНИТЕ_НА_SEED_ADMIN_PASSWORD
+@userPassword = ЗАМЕНИТЕ_НА_SEED_USER_PASSWORD
+
+# @name adminLogin
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "admin@example.com", "password": "{{adminPassword}}" }
+
+###
+# @name userLogin
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "student@example.com", "password": "{{userPassword}}" }
+
+@admin = {{adminLogin.response.body.data.accessToken}}
+@user = {{userLogin.response.body.data.accessToken}}
+
+###
+# Проверка состояния приложения и базы данных
+GET {{base}}/api/health
+
+###
+# Список ресурсов API
+GET {{base}}/api
+
+###
+# Регистрация пользователя с ролью user
+POST {{base}}/api/auth/register
+Content-Type: application/json
+
+{"name":"Мадина Омарова","email":"madina96140@example.com","password":"Passw0rd123"}
+
+###
+# Вход и получение JWT
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{"email":"student@example.com","password":"{{userPassword}}"}
+
+###
+# Профиль владельца токена
+GET {{base}}/api/auth/me
+Authorization: Bearer {{user}}
+
+###
+# Список направлений с числом курсов
+GET {{base}}/api/categories
+
+###
+# Направление и его курсы (связанный запрос)
+GET {{base}}/api/categories/1
+
+###
+# Создать направление
+# @name create_category
+POST {{base}}/api/categories
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"name":"Тестирование 96140","slug":"qa-96140","description":"Проверка качества программ"}
+
+###
+# Изменить направление
+PATCH {{base}}/api/categories/{{create_category.response.body.data.id}}
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"description":"Ручное и автоматическое тестирование"}
+
+###
+# Удалить пустое направление
+DELETE {{base}}/api/categories/{{create_category.response.body.data.id}}
+Authorization: Bearer {{admin}}
+
+###
+# Каталог курсов с фильтрами и страницами
+GET {{base}}/api/courses?level=beginner&sort=price_desc&limit=1
+
+###
+# Карточка курса с направлением и программой
+GET {{base}}/api/courses/1
+
+###
+# Создать курс
+# @name create_course
+POST {{base}}/api/courses
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"title":"Docker для разработчиков 96140","description":"Образы, контейнеры и запуск приложения вместе с базой данных.","price":40000,"level":"intermediate","categoryId":1}
+
+###
+# Изменить часть полей курса
+PATCH {{base}}/api/courses/{{create_course.response.body.data.id}}
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"price":36000,"isPublished":false}
+
+###
+# Программа курса без текстов уроков
+GET {{base}}/api/courses/1/lessons
+
+###
+# Добавить урок в курс
+# @name create_lesson
+POST {{base}}/api/courses/{{create_course.response.body.data.id}}/lessons
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"title":"Что такое контейнер","content":"Контейнер запускает приложение вместе с его зависимостями.","position":1,"durationMinutes":25}
+
+###
+# Текст урока
+GET {{base}}/api/lessons/1
+Authorization: Bearer {{user}}
+
+###
+# Изменить урок
+PATCH {{base}}/api/lessons/{{create_lesson.response.body.data.id}}
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"durationMinutes":30}
+
+###
+# Удалить урок
+DELETE {{base}}/api/lessons/{{create_lesson.response.body.data.id}}
+Authorization: Bearer {{admin}}
+
+###
+# Удалить курс вместе с уроками и обложкой
+DELETE {{base}}/api/courses/{{create_course.response.body.data.id}}
+Authorization: Bearer {{admin}}
+
+###
+# Оформить заявку на выбранные курсы
+# @name create_order
+POST {{base}}/api/orders
+Authorization: Bearer {{user}}
+Content-Type: application/json
+
+{"courseIds":[4,6]}
+
+###
+# Заявки текущего пользователя
+GET {{base}}/api/orders/my
+Authorization: Bearer {{user}}
+
+###
+# Одна заявка
+GET {{base}}/api/orders/{{create_order.response.body.data.id}}
+Authorization: Bearer {{user}}
+
+###
+# Все заявки с данными студентов
+GET {{base}}/api/orders?status=new
+Authorization: Bearer {{admin}}
+
+###
+# Подтвердить оплату или отменить заявку
+PATCH {{base}}/api/orders/{{create_order.response.body.data.id}}/status
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"status":"paid"}
+
+###
+# @name create_second
+POST {{base}}/api/orders
+Authorization: Bearer {{user}}
+Content-Type: application/json
+
+{"courseIds":[7]}
+
+###
+# Отменить свою неоплаченную заявку
+PATCH {{base}}/api/orders/{{create_second.response.body.data.id}}/cancel
+Authorization: Bearer {{user}}
+
+###
+# Мои курсы: действующие записи
+GET {{base}}/api/enrollments/my
+Authorization: Bearer {{user}}
+
+###
+# Студенты, записанные на курс
+GET {{base}}/api/courses/1/students
+Authorization: Bearer {{admin}}

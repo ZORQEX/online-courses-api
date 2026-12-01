@@ -1,0 +1,27 @@
+digraph D {
+rankdir=TB; pad=0.25; nodesep=0.45; ranksep=0.55; bgcolor=white; compound=true;
+node [shape=box, style="rounded,filled", fillcolor="#f2f5fb", color="#1f3a93", fontname="Liberation Sans", fontsize=12, margin="0.18,0.1"];
+edge [fontname="Liberation Sans", fontsize=11, color="#33405e"];
+client [label="Браузер пользователя\nклиент «Конспект»"];
+admin [label="Администратор сервера"];
+subgraph cluster_server {
+  label="Ubuntu Server 24.04"; fontname="Liberation Sans"; fontsize=13; color="#33405e"; style=rounded;
+  ufw [label="UFW\nоткрыты только 22 и 80", fillcolor="#fff0a8"];
+  nginx [label="Nginx :80\nобратный прокси, до 3 МБ"];
+  app [label="systemd: online-courses.service\nNode.js, Express, 127.0.0.1:3000\nпользователь courses"];
+  db [label="PostgreSQL\n127.0.0.1:5432\nбаза online_courses", shape=cylinder];
+  files [label="/var/lib/online-courses/covers\nзагруженные обложки", shape=folder];
+  env [label="/etc/online-courses.env\nсекреты, права 640", shape=note, fillcolor="#ffffff"];
+  releases [label="/opt/online-courses/releases/<дата>\ncurrent → действующий выпуск", shape=folder];
+  backups [label="/var/backups/online-courses\npg_dump перед обновлением", shape=folder];
+}
+client -> ufw [label=" HTTP :80"];
+admin -> ufw [label=" SSH :22"];
+ufw -> nginx;
+nginx -> app [label=" proxy_pass"];
+app -> db [label=" Prisma"];
+app -> files [label=" чтение и запись"];
+env -> app [label=" EnvironmentFile", style=dashed];
+releases -> app [label=" WorkingDirectory", style=dashed];
+db -> backups [label=" update.sh", style=dashed];
+}
