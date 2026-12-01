@@ -43,7 +43,19 @@ describe("чтение курсов", () => {
     expect(response.body.data.map((course) => course.title)).toEqual(titles);
   });
 
-  test.each(["page=0", "limit=1000", "level=guru", "categoryId=abc", "sort=random"])(
+  test.each([
+    "page=0",
+    "limit=1000",
+    "level=guru",
+    "categoryId=abc",
+    "sort=random",
+    "level=beginner&level=advanced",
+    "categoryId=1&categoryId=2",
+    "sort=title&sort=newest",
+    "page=1&page=2",
+    "search=a&search=b",
+    "search=a%00b"
+  ])(
     "400: неверный параметр %s",
     async (query) => {
       await api().get(`/api/courses?${query}`).expect(400);
@@ -72,6 +84,23 @@ describe("чтение курсов", () => {
   });
 });
 
+describe("курс, снятый с публикации", () => {
+  test("остаётся доступен записанному студенту и скрыт от остальных", async () => {
+    await api().post("/api/orders").set(bearer(data.student.token)).send({ courseIds: [data.paid.id] }).expect(201);
+    await api()
+      .patch(`/api/courses/${data.paid.id}`)
+      .set(bearer(data.admin.token))
+      .send({ isPublished: false })
+      .expect(200);
+
+    for (const url of [`/api/courses/${data.paid.id}`, `/api/courses/${data.paid.id}/lessons`]) {
+      await api().get(url).set(bearer(data.student.token)).expect(200);
+      await api().get(url).set(bearer(data.other.token)).expect(404);
+      await api().get(url).expect(404);
+    }
+  });
+});
+
 describe("POST /api/courses", () => {
   test("401 без токена, 403 для студента, в базе ничего не появляется", async () => {
     await api().post("/api/courses").send(input).expect(401);
@@ -95,7 +124,9 @@ describe("POST /api/courses", () => {
     ["неизвестный уровень", { level: "guru" }],
     ["короткое название", { title: "a" }],
     ["isPublished строкой", { isPublished: "yes" }],
-    ["несуществующая категория", { categoryId: 999999 }]
+    ["несуществующая категория", { categoryId: 999999 }],
+    ["уровень массивом", { level: ["beginner"] }],
+    ["нулевой байт в названии", { title: "abc\u0000def" }]
   ])("400: %s", async (_name, change) => {
     const body = Object.keys(change).length ? { ...input, ...change } : {};
     await api().post("/api/courses").set(bearer(data.admin.token)).send(body).expect(400);

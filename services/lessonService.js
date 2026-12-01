@@ -1,5 +1,6 @@
 import { prisma } from "../config/prisma.js";
 import { conflict, forbidden, notFound } from "../errors/AppError.js";
+import { canViewCourse } from "./courseAccess.js";
 
 const NOT_FOUND = "Урок не найден";
 const DUPLICATE = "В этом курсе уже есть урок с таким номером";
@@ -13,7 +14,7 @@ export function createLessonService({ db }) {
       select: { id: true, isPublished: true }
     });
 
-    if (!course || (!course.isPublished && viewer?.role !== "admin")) {
+    if (!course || !(await canViewCourse(db, course, viewer))) {
       throw notFound("Курс не найден");
     }
   }

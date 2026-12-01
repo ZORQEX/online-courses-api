@@ -60,6 +60,14 @@ describe("courseService", () => {
     await expect(service.getById(1, { role: "admin" })).resolves.toMatchObject({ id: 1 });
   });
 
+  test("скрытый курс доступен только записанному студенту", async () => {
+    db.course.findUnique.mockResolvedValue({ id: 1, isPublished: false });
+    db.enrollment.findFirst = jest.fn().mockResolvedValueOnce({ id: 7 }).mockResolvedValueOnce(null);
+
+    await expect(service.getById(1, { id: 2, role: "user" })).resolves.toMatchObject({ id: 1 });
+    await expect(service.getById(1, { id: 3, role: "user" })).rejects.toMatchObject({ status: 404 });
+  });
+
   test("create с несуществующей категорией — 400", async () => {
     db.category.findUnique.mockResolvedValue(null);
 

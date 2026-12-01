@@ -1,5 +1,6 @@
 import { prisma } from "../config/prisma.js";
 import { badRequest, conflict, notFound } from "../errors/AppError.js";
+import { canViewCourse } from "./courseAccess.js";
 import { imageService } from "./imageService.js";
 
 const NOT_FOUND = "Курс не найден";
@@ -94,8 +95,8 @@ export function createCourseService({ db, images }) {
     async getById(id, viewer) {
       const course = await db.course.findUnique({ where: { id }, include: cardInclude });
 
-      // Черновик для всех, кроме администратора, выглядит как несуществующий курс.
-      if (!course || (!course.isPublished && viewer?.role !== "admin")) {
+      // Скрытый курс для посторонних выглядит как несуществующий.
+      if (!course || !(await canViewCourse(db, course, viewer))) {
         throw notFound(NOT_FOUND);
       }
 
