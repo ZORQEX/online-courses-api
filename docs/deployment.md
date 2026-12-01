@@ -38,9 +38,9 @@
 ### Первая установка
 
 ```bash
-git clone https://github.com/ВАШ_ЛОГИН/online-courses-api.git
+git clone https://github.com/ZORQEX/online-courses-api.git
 cd online-courses-api
-sudo deploy/setup-server.sh https://github.com/ВАШ_ЛОГИН/online-courses-api.git
+sudo deploy/setup-server.sh https://github.com/ZORQEX/online-courses-api.git
 ```
 
 Вместо адреса репозитория можно передать папку с кодом: `sudo deploy/setup-server.sh "$PWD"`.
@@ -60,7 +60,7 @@ sudo grep SEED /etc/online-courses.env
 ### Обновление
 
 ```bash
-sudo deploy/update.sh https://github.com/ВАШ_ЛОГИН/online-courses-api.git main
+sudo deploy/update.sh https://github.com/ZORQEX/online-courses-api.git main
 ```
 
 Порядок действий скрипта: резервная копия базы → получение кода в новую папку → `npm ci` → `prisma generate` → `prisma migrate deploy` → переключение ссылки `current` → перезапуск службы → smoke-тест. Если smoke-тест не пройден, возвращается предыдущий выпуск, а неудачный удаляется.

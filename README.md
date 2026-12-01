@@ -93,7 +93,7 @@ Route → Controller → Service → Prisma → PostgreSQL. Бизнес-лог�
 ### 2. Код и база данных
 
 ```bash
-git clone https://github.com/ВАШ_ЛОГИН/online-courses-api.git
+git clone https://github.com/ZORQEX/online-courses-api.git
 cd online-courses-api
 npm ci
 ```
