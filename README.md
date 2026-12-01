@@ -1,9 +1,9 @@
 # Конспект: REST API системы управления онлайн-курсами
 
 Курсовая работа и учебная практика по ПМ4 «Разработка браузерных приложений».
-Серверное приложение на Node.js и Express с базой PostgreSQL (Prisma ORM), JWT-аутентификацией, ролями и веб-клиентом.
+Серверное приложение на Node.js и Express с базой PostgreSQL (Prisma ORM), подтверждением почты, JWT-аутентификацией, ролями, тестовой оплатой и веб-клиентом.
 
-![Каталог курсов](docs/screenshots/catalog.jpg)
+![Главная страница](docs/screenshots/home.jpg)
 
 ## Содержание
 
@@ -13,6 +13,8 @@
 - [Структура проекта](#структура-проекта)
 - [Установка и запуск](#установка-и-запуск)
 - [Проверка CRUD, JWT и прав](#проверка-crud-jwt-и-прав)
+- [Почта](#почта)
+- [Тестовая оплата](#тестовая-оплата)
 - [Матрица прав](#матрица-прав)
 - [Документация API](#документация-api)
 - [Веб-клиент](#веб-клиент)
@@ -23,16 +25,18 @@
 
 ## Возможности
 
-- Каталог курсов с поиском, фильтрами по направлению, уровню и цене, сортировкой и страницами.
-- Карточка курса с программой по урокам.
-- Регистрация, вход по JWT, роли `user` и `admin`.
-- Корзина и заявка на обучение; уроки открываются после подтверждения оплаты администратором, бесплатные курсы — сразу.
-- «Мои заявки» и «Мои курсы».
-- Управление курсами, уроками, направлениями и заявками; загрузка обложек.
+- Каталог с поиском, фильтрами по направлению, уровню и цене, сортировкой и страницами.
+- Авторские курсы: автор с биографией, «чему вы научитесь», итоговый проект и программа.
+- В уроке — текст с примерами кода, практическое задание, совет автора и мини-тест.
+- Прогресс по урокам и сертификат с проверяемым номером после всех уроков.
+- Регистрация с кодом из письма, вход по JWT, восстановление пароля, роли `user` и `admin`.
+- Корзина, заявка и тестовая оплата картой с подтверждением кодом, чек и возврат.
+- Письма: коды, новая заявка, чек, отмена, сертификат.
+- Управление курсами, уроками, авторами, направлениями и заявками; загрузка обложек.
 
 ## Технологии
 
-Node.js 26 LTS (JavaScript, ES Modules), Express 5, Prisma ORM 7, PostgreSQL, JWT, Argon2id, express-validator, Helmet, CORS, express-rate-limit, Multer, Jest, Supertest, GitHub Actions. Клиент — HTML, CSS и JavaScript без сборки.
+Node.js 26 LTS (JavaScript, ES Modules), Express 5, Prisma ORM 7, PostgreSQL, JWT, Argon2id, Nodemailer, express-validator, Helmet, CORS, express-rate-limit, Multer, Jest, Supertest, GitHub Actions. Клиент — HTML, CSS и JavaScript без сборки.
 
 ## ER-диаграмма
 
@@ -41,11 +45,15 @@ Node.js 26 LTS (JavaScript, ES Modules), Express 5, Prisma ORM 7, PostgreSQL, JW
 | Связь | Кратность | При удалении |
 |---|---|---|
 | Category → Course | 1 : N | категория с курсами не удаляется |
+| Author → Course | 0..1 : N | автор с курсами не удаляется |
 | Course → Lesson | 1 : N | уроки удаляются вместе с курсом |
 | User → Order | 1 : N | заявки удаляются вместе с пользователем |
 | Order → Enrollment | 1 : N | записи удаляются вместе с заявкой |
 | User → Enrollment | 1 : N | записи удаляются вместе с пользователем |
 | Course → Enrollment | 1 : N | курс с записями не удаляется |
+| User, Lesson → LessonProgress | 1 : N | прогресс удаляется вместе с пользователем или уроком |
+| User → EmailCode | 1 : N | коды удаляются вместе с пользователем |
+| Order → Payment | 1 : N | платежи удаляются вместе с заявкой |
 
 `Enrollment` связывает студентов и курсы (многие ко многим). Поле `is_active` равно `true` у действующей записи и `NULL` у отменённой. PostgreSQL считает значения `NULL` различными, поэтому уникальный индекс `(user_id, course_id, is_active)` запрещает вторую действующую запись, но не мешает записаться снова после отмены.
 
@@ -63,7 +71,7 @@ Node.js 26 LTS (JavaScript, ES Modules), Express 5, Prisma ORM 7, PostgreSQL, JW
 ├── prisma/                schema.prisma, миграции, seed
 ├── frontend/              веб-клиент
 ├── tests/                 unit и integration
-├── scripts/               smoke-тест
+├── scripts/               smoke-тест, локальный почтовый ящик, проверка почты
 ├── deploy/                systemd, Nginx, скрипты установки и обновления
 └── docs/                  диаграммы, развёртывание, коллекция запросов
 ```
@@ -110,6 +118,7 @@ cp .env.example .env        # PowerShell: Copy-Item .env.example .env
 | `JWT_SECRET` | случайная строка от 32 символов: `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` |
 | `SEED_ADMIN_PASSWORD`, `SEED_USER_PASSWORD` | пароли тестовых учётных записей (от 8 символов) |
 | `CORS_ORIGINS` | адреса отдельных веб-клиентов, если они есть |
+| `MAIL_TRANSPORT`, `SMTP_*` | `file` — локальный ящик, `smtp` — настоящая почта (см. [Почта](#почта)) |
 
 Остальные значения описаны комментариями в `.env.example`. Файл `.env` в Git не попадает.
 
@@ -122,6 +131,12 @@ npm run db:seed        # тестовые данные, повторный за�
 npm start
 ```
 
+Во втором окне терминала запустите локальный почтовый ящик, чтобы видеть коды:
+
+```bash
+npm run mailbox        # http://localhost:8025
+```
+
 Клиент: <http://localhost:3000>, проверка состояния: <http://localhost:3000/api/health>.
 
 Тестовые учётные записи (пароли — из вашего `.env`):
@@ -129,8 +144,10 @@ npm start
 | Email | Роль | Данные после seed |
 |---|---|---|
 | `admin@example.com` | admin | — |
-| `student@example.com` | user | оплаченная и неоплаченная заявки |
-| `student2@example.com` | user | оплаченная заявка |
+| `student@example.com` | user | оплаченная и неоплаченная заявки, 2 пройденных урока |
+| `student2@example.com` | user | оплаченная заявка и сертификат |
+
+Тестовые учётные записи уже подтверждены. Новые аккаунты подтверждаются кодом из письма. Если база осталась от прошлой версии, `npm run db:migrate` (или `db:deploy`) помечает существующих пользователей подтверждёнными, а `db:seed` добавляет авторов, задания и тесты только туда, где их нет.
 
 ## Проверка CRUD, JWT и прав
 
@@ -183,19 +200,66 @@ $admin = (Invoke-RestMethod http://localhost:3000/api/auth/login -Method Post -C
 Invoke-RestMethod http://localhost:3000/api/orders -Headers @{ Authorization = "Bearer $admin" } | ConvertTo-Json -Depth 6
 ```
 
+### Регистрация и подтверждение почты
+
+```bash
+curl -i http://localhost:3000/api/auth/register -H 'Content-Type: application/json' \
+  -d '{"name":"Тест","email":"test@example.com","password":"Passw0rd123"}'     # 201, письмо с кодом
+curl -i http://localhost:3000/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"test@example.com","password":"Passw0rd123"}'                    # 403 EMAIL_NOT_VERIFIED
+# код возьмите в http://localhost:8025
+curl -i http://localhost:3000/api/auth/verify -H 'Content-Type: application/json' \
+  -d '{"email":"test@example.com","code":"123456"}'                             # 200 и accessToken
+```
+
+## Почта
+
+| Режим | Настройка | Куда уходят письма |
+|---|---|---|
+| Локальный (по умолчанию) | `MAIL_TRANSPORT=file` | файлы в `storage/outbox`, просмотр `npm run mailbox` |
+| Настоящая почта | `MAIL_TRANSPORT=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | на адрес получателя |
+| Тесты | `memory` | в память теста |
+
+Для Gmail, Mail.ru и Яндекса нужен «пароль приложения», а не обычный пароль. Проверка настроек: `node scripts/send-test-mail.js ваш@адрес`.
+
+Коды состоят из 6 цифр, действуют 10 минут и допускают 5 попыток; новый код отправляется не чаще раза в минуту. В базе хранится только HMAC кода.
+
+## Тестовая оплата
+
+![Страница оплаты](docs/screenshots/payment.jpg)
+
+Настоящих списаний нет, принимаются только эти номера (любой будущий срок и CVC из трёх цифр):
+
+| Карта | Результат |
+|---|---|
+| 4242 4242 4242 4242 | оплата проходит |
+| 5555 5555 5555 4444 | оплата проходит |
+| 4000 0000 0000 0002 | банк отклоняет (402) |
+| 4000 0000 0000 9995 | недостаточно средств (402) |
+
+1. `POST /api/orders/:id/payments` — проверка карты, письмо с кодом (аналог 3-D Secure).
+2. `POST /api/payments/:id/confirm` — три попытки, 10 минут; заявка получает статус `paid`, приходит чек.
+3. Отмена оплаченной заявки администратором помечает платёж `refunded`.
+
+Номер карты и CVC не сохраняются: в базе только платёжная система и 4 последние цифры. Модуль `services/bankSimulator.js` в рабочем проекте заменяется эквайрингом банка.
+
 ## Матрица прав
 
 | Действие | guest | user | admin |
 |---|:-:|:-:|:-:|
 | Каталог, карточка курса, программа, направления | да | да | да |
 | Курсы, снятые с публикации | нет | только те, на которые записан | да |
-| Регистрация и вход | да | да | да |
+| Регистрация, подтверждение почты, вход, смена пароля | да | да | да |
+| Страницы авторов, проверка сертификата | да | да | да |
 | Свой профиль | нет | да | да |
 | Оформить заявку, мои заявки, мои курсы | нет | да | да |
+| Оплатить заявку | нет | только свою | только свою |
+| Чек | нет | только свой | любой |
+| Мини-тест и прогресс | нет | после оплаты курса | да |
 | Посмотреть заявку по id | нет | только свою | любую |
 | Отменить неоплаченную заявку | нет | только свою | через смену статуса |
 | Текст урока | нет | после оплаты курса | да |
-| Создать, изменить, удалить курс, урок, направление | нет | нет | да |
+| Создать, изменить, удалить курс, урок, автора, направление | нет | нет | да |
 | Загрузить обложку | нет | нет | да |
 | Все заявки, смена статуса, список студентов курса | нет | нет | да |
 
@@ -212,13 +276,14 @@ Invoke-RestMethod http://localhost:3000/api/orders -Headers @{ Authorization = "
 | Статус | Когда |
 |---|---|
 | 200 / 201 | успешно / создано |
-| 400 | неверные данные или JSON |
+| 400 | неверные данные или JSON, неверный или просроченный код |
+| 402 | платёж отклонён |
 | 401 | нет токена, токен неверен или просрочен, неверный пароль |
-| 403 | роли или прав недостаточно |
+| 403 | роли или прав недостаточно, почта не подтверждена |
 | 404 | ресурс или маршрут не найден |
 | 409 | конфликт: занятое значение, повторная запись, недопустимый переход |
 | 413 | слишком большое тело запроса или файл |
-| 429 | превышено число запросов (общий лимит 300, вход и регистрация 10 за 15 минут) |
+| 429 | превышено число запросов (общий 300, вход и регистрация 10, коды и оплата 30 за 15 минут) |
 | 500 | внутренняя ошибка без технических подробностей |
 | 503 | `/api/health`: база данных недоступна |
 
@@ -230,33 +295,49 @@ Invoke-RestMethod http://localhost:3000/api/orders -Headers @{ Authorization = "
 |---|---|---|---|
 | GET | `/api/health` | Проверка состояния приложения и базы данных | guest |
 | GET | `/api` | Список ресурсов API | guest |
-| POST | `/api/auth/register` | Регистрация пользователя с ролью user | guest |
+| GET | `/api/config` | Открытые настройки: тестовые карты и локальная почта | guest |
+| POST | `/api/auth/register` | Регистрация пользователя с ролью user и отправка кода на почту | guest |
+| POST | `/api/auth/resend` | Отправить код подтверждения ещё раз (не чаще раза в минуту) | guest |
+| POST | `/api/auth/verify` | Подтвердить почту кодом из письма и получить JWT | guest |
+| POST | `/api/auth/password/forgot` | Запросить код для смены пароля | guest |
+| POST | `/api/auth/password/reset` | Задать новый пароль по коду и войти | guest |
 | POST | `/api/auth/login` | Вход и получение JWT | guest |
 | GET | `/api/auth/me` | Профиль владельца токена | user |
+| GET | `/api/authors` | Список авторов с числом курсов | guest |
+| GET | `/api/authors/:id` | Автор и его курсы | guest |
+| POST | `/api/authors` | Добавить автора | admin |
+| PATCH | `/api/authors/:id` | Изменить автора | admin |
+| DELETE | `/api/authors/:id` | Удалить автора без курсов | admin |
 | GET | `/api/categories` | Список направлений с числом курсов | guest |
 | GET | `/api/categories/:id` | Направление и его курсы (связанный запрос) | guest |
 | POST | `/api/categories` | Создать направление | admin |
 | PATCH | `/api/categories/:id` | Изменить направление | admin |
 | DELETE | `/api/categories/:id` | Удалить пустое направление | admin |
 | GET | `/api/courses` | Каталог курсов с фильтрами и страницами | guest |
-| GET | `/api/courses/:id` | Карточка курса с направлением и программой | guest |
+| GET | `/api/courses/:id` | Карточка курса: направление, автор, навыки, проект и программа | guest |
 | POST | `/api/courses` | Создать курс | admin |
 | PATCH | `/api/courses/:id` | Изменить часть полей курса | admin |
 | POST | `/api/courses/:id/cover` | Загрузить обложку курса | admin |
-| GET | `/api/courses/:courseId/lessons` | Программа курса без текстов уроков | guest |
+| GET | `/api/courses/:courseId/lessons` | Программа курса без текстов уроков, с отметками о прохождении | guest |
 | POST | `/api/courses/:courseId/lessons` | Добавить урок в курс | admin |
-| GET | `/api/lessons/:id` | Текст урока | user |
+| GET | `/api/lessons/:id` | Урок: текст, практика, совет и мини-тест (без номера верного ответа) | user |
+| POST | `/api/lessons/:id/answer` | Ответить на мини-тест и засчитать урок | user |
 | PATCH | `/api/lessons/:id` | Изменить урок | admin |
 | DELETE | `/api/lessons/:id` | Удалить урок | admin |
 | DELETE | `/api/courses/:id` | Удалить курс вместе с уроками и обложкой | admin |
 | POST | `/api/orders` | Оформить заявку на выбранные курсы | user |
+| POST | `/api/orders/:id/payments` | Начать тестовую оплату: проверка карты и код на почту | user |
+| POST | `/api/payments/:id/resend` | Отправить код оплаты ещё раз | user |
+| POST | `/api/payments/:id/confirm` | Подтвердить оплату кодом из письма | user |
+| GET | `/api/payments/:id` | Чек по платежу | user |
 | GET | `/api/orders/my` | Заявки текущего пользователя | user |
 | GET | `/api/orders/:id` | Одна заявка | user |
 | GET | `/api/orders` | Все заявки с данными студентов | admin |
 | PATCH | `/api/orders/:id/status` | Подтвердить оплату или отменить заявку | admin |
 | PATCH | `/api/orders/:id/cancel` | Отменить свою неоплаченную заявку | user |
-| GET | `/api/enrollments/my` | Мои курсы: действующие записи | user |
+| GET | `/api/enrollments/my` | Мои курсы: оплата, прогресс, следующий урок и сертификат | user |
 | GET | `/api/courses/:id/students` | Студенты, записанные на курс | admin |
+| GET | `/api/certificates/:code` | Проверить подлинность сертификата по номеру | guest |
 
 ### Служебные
 
@@ -315,8 +396,50 @@ GET /api
     "name": "Online Courses API",
     "resources": [
       "/api/auth",
-      "/api/categories"
+      "/api/authors"
     ]
+  }
+}
+```
+
+#### GET /api/config
+
+- **Назначение:** Открытые настройки: тестовые карты и локальная почта.
+- **Доступ:** все (guest).
+- **Параметры:** нет.
+- **Заголовки:** не требуются.
+- **Успех:** 200.
+- **Ошибки:** 429.
+
+Тело запроса отсутствует.
+
+Пример запроса:
+
+```http
+GET /api/config
+```
+
+Пример ответа (200):
+
+```json
+{
+  "data": {
+    "mailPreviewUrl": "http://localhost:8025",
+    "payments": {
+      "mode": "test",
+      "testCards": [
+        {
+          "number": "4242424242424242",
+          "brand": "Visa",
+          "result": "Оплата пройдёт"
+        },
+        {
+          "number": "5555555555554444",
+          "brand": "Mastercard",
+          "result": "Оплата пройдёт"
+        }
+      ]
+    }
   }
 }
 ```
@@ -325,7 +448,7 @@ GET /api
 
 #### POST /api/auth/register
 
-- **Назначение:** Регистрация пользователя с ролью user.
+- **Назначение:** Регистрация пользователя с ролью user и отправка кода на почту.
 - **Доступ:** все (guest).
 - **Параметры:** тело: `name` (2–100), `email`, `password` (8–128, буква и цифра).
 - **Заголовки:** `Content-Type: application/json`.
@@ -340,7 +463,7 @@ Content-Type: application/json
 
 {
   "name": "Мадина Омарова",
-  "email": "madina96140@example.com",
+  "email": "madina89551@example.com",
   "password": "Passw0rd123"
 }
 ```
@@ -352,9 +475,153 @@ Content-Type: application/json
   "data": {
     "id": 4,
     "name": "Мадина Омарова",
-    "email": "madina96140@example.com",
+    "email": "madina89551@example.com",
     "role": "user",
-    "createdAt": "2026-12-01T14:14:56.173Z"
+    "createdAt": "2026-12-01T15:13:09.581Z",
+    "emailSent": true,
+    "verificationRequired": true,
+    "sentTo": "m***1@example.com"
+  }
+}
+```
+
+#### POST /api/auth/resend
+
+- **Назначение:** Отправить код подтверждения ещё раз (не чаще раза в минуту).
+- **Доступ:** все (guest).
+- **Параметры:** тело: `email`. Ответ одинаков для любого адреса.
+- **Заголовки:** `Content-Type: application/json`.
+- **Успех:** 200.
+- **Ошибки:** 400 неверные данные, 429.
+
+Пример запроса:
+
+```http
+POST /api/auth/resend
+Content-Type: application/json
+
+{
+  "email": "madina89551@example.com"
+}
+```
+
+Пример ответа (200):
+
+```json
+{
+  "data": {
+    "message": "Если такой адрес зарегистрирован, мы отправили на него код"
+  }
+}
+```
+
+#### POST /api/auth/verify
+
+- **Назначение:** Подтвердить почту кодом из письма и получить JWT.
+- **Доступ:** все (guest).
+- **Параметры:** тело: `email`, `code` (6 цифр). Код действует 10 минут, не более 5 попыток.
+- **Заголовки:** `Content-Type: application/json`.
+- **Успех:** 200.
+- **Ошибки:** 400 неверный или просроченный код, 429.
+
+Пример запроса:
+
+```http
+POST /api/auth/verify
+Content-Type: application/json
+
+{
+  "email": "madina89551@example.com",
+  "code": "{{code}}"
+}
+```
+
+Пример ответа (200):
+
+```json
+{
+  "data": {
+    "accessToken": "<accessToken>",
+    "tokenType": "Bearer",
+    "expiresIn": "1h",
+    "user": {
+      "id": 4,
+      "name": "Мадина Омарова",
+      "email": "madina89551@example.com",
+      "role": "user",
+      "createdAt": "2026-12-01T15:13:09.581Z"
+    }
+  }
+}
+```
+
+#### POST /api/auth/password/forgot
+
+- **Назначение:** Запросить код для смены пароля.
+- **Доступ:** все (guest).
+- **Параметры:** тело: `email`. Ответ не сообщает, зарегистрирован ли адрес.
+- **Заголовки:** `Content-Type: application/json`.
+- **Успех:** 200.
+- **Ошибки:** 400 неверные данные, 429.
+
+Пример запроса:
+
+```http
+POST /api/auth/password/forgot
+Content-Type: application/json
+
+{
+  "email": "madina89551@example.com"
+}
+```
+
+Пример ответа (200):
+
+```json
+{
+  "data": {
+    "message": "Если такой адрес зарегистрирован, мы отправили на него код"
+  }
+}
+```
+
+#### POST /api/auth/password/reset
+
+- **Назначение:** Задать новый пароль по коду и войти.
+- **Доступ:** все (guest).
+- **Параметры:** тело: `email`, `code`, `password`.
+- **Заголовки:** `Content-Type: application/json`.
+- **Успех:** 200.
+- **Ошибки:** 400 неверный код или слабый пароль, 429.
+
+Пример запроса:
+
+```http
+POST /api/auth/password/reset
+Content-Type: application/json
+
+{
+  "email": "madina89551@example.com",
+  "code": "{{code}}",
+  "password": "NewPassw0rd1"
+}
+```
+
+Пример ответа (200):
+
+```json
+{
+  "data": {
+    "accessToken": "<accessToken>",
+    "tokenType": "Bearer",
+    "expiresIn": "1h",
+    "user": {
+      "id": 4,
+      "name": "Мадина Омарова",
+      "email": "madina89551@example.com",
+      "role": "user",
+      "createdAt": "2026-12-01T15:13:09.581Z"
+    }
   }
 }
 ```
@@ -366,7 +633,7 @@ Content-Type: application/json
 - **Параметры:** тело: `email`, `password`.
 - **Заголовки:** `Content-Type: application/json`.
 - **Успех:** 200.
-- **Ошибки:** 400 неверные данные, 401 неверный email или пароль, 429 слишком много попыток.
+- **Ошибки:** 400 неверные данные, 401 неверный email или пароль, 403 почта не подтверждена (code EMAIL_NOT_VERIFIED, новый код уходит на почту), 429.
 
 Пример запроса:
 
@@ -393,7 +660,7 @@ Content-Type: application/json
       "name": "Алия Сериккызы",
       "email": "student@example.com",
       "role": "user",
-      "createdAt": "2026-12-01T14:14:54.749Z"
+      "createdAt": "2026-12-01T15:13:08.590Z"
     }
   }
 }
@@ -426,7 +693,201 @@ Authorization: Bearer <accessToken>
     "name": "Алия Сериккызы",
     "email": "student@example.com",
     "role": "user",
-    "createdAt": "2026-12-01T14:14:54.749Z"
+    "createdAt": "2026-12-01T15:13:08.590Z"
+  }
+}
+```
+
+### Авторы
+
+#### GET /api/authors
+
+- **Назначение:** Список авторов с числом курсов.
+- **Доступ:** все; администратор с токеном видит и черновики.
+- **Параметры:** нет.
+- **Заголовки:** `Authorization: Bearer <accessToken>` (необязательно).
+- **Успех:** 200.
+- **Ошибки:** 401.
+
+Тело запроса отсутствует.
+
+Пример запроса:
+
+```http
+GET /api/authors
+```
+
+Пример ответа (200):
+
+```json
+{
+  "data": [
+    {
+      "id": 1,
+      "name": "Арман Сейтов",
+      "headline": "Пишет серверную часть на Node.js и разбирает чужие ошибки",
+      "bio": "Автор курсов о серверной разработке. Любит показывать, что происходит…",
+      "quote": "Хороший API понятен без разговора с его автором: адрес, статус и сообщ…",
+      "avatarUrl": "/images/authors/arman.svg",
+      "_count": {
+        "courses": 2
+      }
+    }
+  ]
+}
+```
+
+#### GET /api/authors/:id
+
+- **Назначение:** Автор и его курсы.
+- **Доступ:** все; администратор с токеном видит и черновики.
+- **Параметры:** `id` в пути.
+- **Заголовки:** `Authorization: Bearer <accessToken>` (необязательно).
+- **Успех:** 200.
+- **Ошибки:** 400, 401, 404.
+
+Тело запроса отсутствует.
+
+Пример запроса:
+
+```http
+GET /api/authors/1
+```
+
+Пример ответа (200):
+
+```json
+{
+  "data": {
+    "id": 1,
+    "name": "Арман Сейтов",
+    "headline": "Пишет серверную часть на Node.js и разбирает чужие ошибки",
+    "bio": "Автор курсов о серверной разработке. Любит показывать, что происходит…",
+    "quote": "Хороший API понятен без разговора с его автором: адрес, статус и сообщ…",
+    "avatarUrl": "/images/authors/arman.svg",
+    "courses": [
+      {
+        "id": 1,
+        "title": "REST API на Node.js и Express",
+        "price": 45000,
+        "level": "intermediate",
+        "coverUrl": "/images/covers/rest-api.svg"
+      },
+      {
+        "id": 7,
+        "title": "Безопасность веб-приложений",
+        "price": 52000,
+        "level": "advanced",
+        "coverUrl": "/images/covers/security.svg"
+      }
+    ]
+  }
+}
+```
+
+#### POST /api/authors
+
+- **Назначение:** Добавить автора.
+- **Доступ:** только admin.
+- **Параметры:** тело: `name`, `headline`, `bio`, необязательное `quote`.
+- **Заголовки:** `Authorization: Bearer <accessToken>`, `Content-Type: application/json`.
+- **Успех:** 201.
+- **Ошибки:** 400 неверные данные, 401, 403, 409 имя занято.
+
+Пример запроса:
+
+```http
+POST /api/authors
+Authorization: Bearer <accessToken администратора>
+Content-Type: application/json
+
+{
+  "name": "Ержан Тест 89551",
+  "headline": "Преподаёт мобильную разработку",
+  "bio": "Ведёт практические занятия по приложениям для телефонов."
+}
+```
+
+Пример ответа (201):
+
+```json
+{
+  "data": {
+    "id": 5,
+    "name": "Ержан Тест 89551",
+    "headline": "Преподаёт мобильную разработку",
+    "bio": "Ведёт практические занятия по приложениям для телефонов.",
+    "quote": null,
+    "avatarUrl": null
+  }
+}
+```
+
+#### PATCH /api/authors/:id
+
+- **Назначение:** Изменить автора.
+- **Доступ:** только admin.
+- **Параметры:** `id` в пути; тело: любые поля из POST.
+- **Заголовки:** `Authorization: Bearer <accessToken>`, `Content-Type: application/json`.
+- **Успех:** 200.
+- **Ошибки:** 400 неверные данные, 401, 403, 404, 409.
+
+Пример запроса:
+
+```http
+PATCH /api/authors/5
+Authorization: Bearer <accessToken администратора>
+Content-Type: application/json
+
+{
+  "quote": "Начинайте с маленького экрана."
+}
+```
+
+Пример ответа (200):
+
+```json
+{
+  "data": {
+    "id": 5,
+    "name": "Ержан Тест 89551",
+    "headline": "Преподаёт мобильную разработку",
+    "bio": "Ведёт практические занятия по приложениям для телефонов.",
+    "quote": "Начинайте с маленького экрана.",
+    "avatarUrl": null
+  }
+}
+```
+
+#### DELETE /api/authors/:id
+
+- **Назначение:** Удалить автора без курсов.
+- **Доступ:** только admin.
+- **Параметры:** `id` в пути.
+- **Заголовки:** `Authorization: Bearer <accessToken>`.
+- **Успех:** 200.
+- **Ошибки:** 400, 401, 403, 404, 409 у автора есть курсы.
+
+Тело запроса отсутствует.
+
+Пример запроса:
+
+```http
+DELETE /api/authors/5
+Authorization: Bearer <accessToken администратора>
+```
+
+Пример ответа (200):
+
+```json
+{
+  "data": {
+    "id": 5,
+    "name": "Ержан Тест 89551",
+    "headline": "Преподаёт мобильную разработку",
+    "bio": "Ведёт практические занятия по приложениям для телефонов.",
+    "quote": "Начинайте с маленького экрана.",
+    "avatarUrl": null
   }
 }
 ```
@@ -531,8 +992,8 @@ Authorization: Bearer <accessToken администратора>
 Content-Type: application/json
 
 {
-  "name": "Тестирование 96140",
-  "slug": "qa-96140",
+  "name": "Тестирование 89551",
+  "slug": "qa-89551",
   "description": "Проверка качества программ"
 }
 ```
@@ -543,8 +1004,8 @@ Content-Type: application/json
 {
   "data": {
     "id": 5,
-    "name": "Тестирование 96140",
-    "slug": "qa-96140",
+    "name": "Тестирование 89551",
+    "slug": "qa-89551",
     "description": "Проверка качества программ"
   }
 }
@@ -577,8 +1038,8 @@ Content-Type: application/json
 {
   "data": {
     "id": 5,
-    "name": "Тестирование 96140",
-    "slug": "qa-96140",
+    "name": "Тестирование 89551",
+    "slug": "qa-89551",
     "description": "Ручное и автоматическое тестирование"
   }
 }
@@ -608,8 +1069,8 @@ Authorization: Bearer <accessToken администратора>
 {
   "data": {
     "id": 5,
-    "name": "Тестирование 96140",
-    "slug": "qa-96140",
+    "name": "Тестирование 89551",
+    "slug": "qa-89551",
     "description": "Ручное и автоматическое тестирование"
   }
 }
@@ -648,12 +1109,24 @@ GET /api/courses?level=beginner&sort=price_desc&limit=1
       "isPublished": true,
       "coverUrl": "/images/covers/postgresql.svg",
       "categoryId": 3,
-      "createdAt": "2026-12-01T14:14:54.829Z",
-      "updatedAt": "2026-12-01T14:14:54.829Z",
+      "authorId": 4,
+      "outcomes": [
+        "Проектировать таблицы и ключи",
+        "Связывать данные внешними ключами"
+      ],
+      "project": "База маленького магазина: товары, покупатели и заказы с отчётом о продажах за месяц.",
+      "createdAt": "2026-12-01T15:13:08.699Z",
+      "updatedAt": "2026-12-01T15:13:08.699Z",
       "category": {
         "id": 3,
         "name": "Данные и аналитика",
         "slug": "data"
+      },
+      "author": {
+        "id": 4,
+        "name": "Мадина Оспанова",
+        "headline": "Проектирует базы данных и учит задавать им правильные вопросы",
+        "avatarUrl": "/images/authors/madina.svg"
       },
       "_count": {
         "lessons": 4
@@ -671,12 +1144,12 @@ GET /api/courses?level=beginner&sort=price_desc&limit=1
 
 #### GET /api/courses/:id
 
-- **Назначение:** Карточка курса с направлением и программой.
+- **Назначение:** Карточка курса: направление, автор, навыки, проект и программа.
 - **Доступ:** все; администратор с токеном видит и черновики.
 - **Параметры:** `id` в пути.
 - **Заголовки:** `Authorization: Bearer <accessToken>` (необязательно).
 - **Успех:** 200.
-- **Ошибки:** 400, 401, 404 нет курса или он скрыт (записанным студентам и администратору скрытый курс доступен).
+- **Ошибки:** 400, 401, 404 нет курса или это черновик.
 
 Тело запроса отсутствует.
 
@@ -699,25 +1172,43 @@ GET /api/courses/1
     "isPublished": true,
     "coverUrl": "/images/covers/rest-api.svg",
     "categoryId": 1,
-    "createdAt": "2026-12-01T14:14:54.809Z",
-    "updatedAt": "2026-12-01T14:14:54.809Z",
+    "authorId": 1,
+    "outcomes": [
+      "Читать HTTP-запрос и выбирать правильный статус ответа",
+      "Разделять код на routes, controllers и services"
+    ],
+    "project": "API библиотеки заметок: регистрация, свои и чужие записи, понятные ошибки и документация.",
+    "createdAt": "2026-12-01T15:13:08.662Z",
+    "updatedAt": "2026-12-01T15:13:08.662Z",
     "category": {
       "id": 1,
       "name": "Веб-разработка",
       "slug": "web"
+    },
+    "author": {
+      "id": 1,
+      "name": "Арман Сейтов",
+      "headline": "Пишет серверную часть на Node.js и разбирает чужие ошибки",
+      "bio": "Автор курсов о серверной разработке. Любит показывать, что происходит…",
+      "quote": "Хороший API понятен без разговора с его автором: адрес, статус и сообщ…",
+      "avatarUrl": "/images/authors/arman.svg"
     },
     "lessons": [
       {
         "id": 1,
         "title": "Как устроен HTTP",
         "position": 1,
-        "durationMinutes": 35
+        "durationMinutes": 35,
+        "hasTask": true,
+        "hasQuiz": true
       },
       {
         "id": 2,
         "title": "Первый сервер на Express",
         "position": 2,
-        "durationMinutes": 40
+        "durationMinutes": 40,
+        "hasTask": true,
+        "hasQuiz": true
       }
     ]
   }
@@ -728,7 +1219,7 @@ GET /api/courses/1
 
 - **Назначение:** Создать курс.
 - **Доступ:** только admin.
-- **Параметры:** тело: `title` (3–150), `description` (10–2000), `price` (целое, ₸), `level`, `categoryId`, необязательное `isPublished`.
+- **Параметры:** тело: `title` (3–150), `description` (10–2000), `price` (целое, ₸), `level`, `categoryId`; необязательные `isPublished`, `authorId` (или null), `outcomes` (до 8 строк), `project`.
 - **Заголовки:** `Authorization: Bearer <accessToken>`, `Content-Type: application/json`.
 - **Успех:** 201.
 - **Ошибки:** 400 неверные данные или нет такого направления, 401, 403, 409 название занято.
@@ -741,11 +1232,16 @@ Authorization: Bearer <accessToken администратора>
 Content-Type: application/json
 
 {
-  "title": "Docker для разработчиков 96140",
+  "title": "Docker для разработчиков 89551",
   "description": "Образы, контейнеры и запуск приложения вместе с базой данных.",
   "price": 40000,
   "level": "intermediate",
-  "categoryId": 1
+  "categoryId": 1,
+  "authorId": 1,
+  "outcomes": [
+    "Собирать образ приложения"
+  ],
+  "project": "Приложение с базой в контейнерах."
 }
 ```
 
@@ -755,19 +1251,32 @@ Content-Type: application/json
 {
   "data": {
     "id": 10,
-    "title": "Docker для разработчиков 96140",
+    "title": "Docker для разработчиков 89551",
     "description": "Образы, контейнеры и запуск приложения вместе с базой данных.",
     "price": 40000,
     "level": "intermediate",
     "isPublished": true,
     "coverUrl": null,
     "categoryId": 1,
-    "createdAt": "2026-12-01T14:14:56.262Z",
-    "updatedAt": "2026-12-01T14:14:56.262Z",
+    "authorId": 1,
+    "outcomes": [
+      "Собирать образ приложения"
+    ],
+    "project": "Приложение с базой в контейнерах.",
+    "createdAt": "2026-12-01T15:13:11.197Z",
+    "updatedAt": "2026-12-01T15:13:11.197Z",
     "category": {
       "id": 1,
       "name": "Веб-разработка",
       "slug": "web"
+    },
+    "author": {
+      "id": 1,
+      "name": "Арман Сейтов",
+      "headline": "Пишет серверную часть на Node.js и разбирает чужие ошибки",
+      "bio": "Автор курсов о серверной разработке. Любит показывать, что происходит…",
+      "quote": "Хороший API понятен без разговора с его автором: адрес, статус и сообщ…",
+      "avatarUrl": "/images/authors/arman.svg"
     },
     "lessons": []
   }
@@ -802,19 +1311,32 @@ Content-Type: application/json
 {
   "data": {
     "id": 10,
-    "title": "Docker для разработчиков 96140",
+    "title": "Docker для разработчиков 89551",
     "description": "Образы, контейнеры и запуск приложения вместе с базой данных.",
     "price": 36000,
     "level": "intermediate",
     "isPublished": false,
     "coverUrl": null,
     "categoryId": 1,
-    "createdAt": "2026-12-01T14:14:56.262Z",
-    "updatedAt": "2026-12-01T14:14:56.272Z",
+    "authorId": 1,
+    "outcomes": [
+      "Собирать образ приложения"
+    ],
+    "project": "Приложение с базой в контейнерах.",
+    "createdAt": "2026-12-01T15:13:11.197Z",
+    "updatedAt": "2026-12-01T15:13:11.211Z",
     "category": {
       "id": 1,
       "name": "Веб-разработка",
       "slug": "web"
+    },
+    "author": {
+      "id": 1,
+      "name": "Арман Сейтов",
+      "headline": "Пишет серверную часть на Node.js и разбирает чужие ошибки",
+      "bio": "Автор курсов о серверной разработке. Любит показывать, что происходит…",
+      "quote": "Хороший API понятен без разговора с его автором: адрес, статус и сообщ…",
+      "avatarUrl": "/images/authors/arman.svg"
     },
     "lessons": []
   }
@@ -846,19 +1368,32 @@ Content-Type: multipart/form-data
 {
   "data": {
     "id": 10,
-    "title": "Docker для разработчиков 96140",
+    "title": "Docker для разработчиков 89551",
     "description": "Образы, контейнеры и запуск приложения вместе с базой данных.",
     "price": 36000,
     "level": "intermediate",
     "isPublished": false,
-    "coverUrl": "/uploads/covers/e9905a65-ad9b-45b2-a3ed-99fae099f661.png",
+    "coverUrl": "/uploads/covers/c0b5fcfc-734f-4269-bad2-07ea0adf4c5c.png",
     "categoryId": 1,
-    "createdAt": "2026-12-01T14:14:56.262Z",
-    "updatedAt": "2026-12-01T14:14:56.284Z",
+    "authorId": 1,
+    "outcomes": [
+      "Собирать образ приложения"
+    ],
+    "project": "Приложение с базой в контейнерах.",
+    "createdAt": "2026-12-01T15:13:11.197Z",
+    "updatedAt": "2026-12-01T15:13:11.227Z",
     "category": {
       "id": 1,
       "name": "Веб-разработка",
       "slug": "web"
+    },
+    "author": {
+      "id": 1,
+      "name": "Арман Сейтов",
+      "headline": "Пишет серверную часть на Node.js и разбирает чужие ошибки",
+      "bio": "Автор курсов о серверной разработке. Любит показывать, что происходит…",
+      "quote": "Хороший API понятен без разговора с его автором: адрес, статус и сообщ…",
+      "avatarUrl": "/images/authors/arman.svg"
     },
     "lessons": []
   }
@@ -869,7 +1404,7 @@ Content-Type: multipart/form-data
 
 #### GET /api/courses/:courseId/lessons
 
-- **Назначение:** Программа курса без текстов уроков.
+- **Назначение:** Программа курса без текстов уроков, с отметками о прохождении.
 - **Доступ:** все; администратор с токеном видит и черновики.
 - **Параметры:** `courseId` в пути.
 - **Заголовки:** `Authorization: Bearer <accessToken>` (необязательно).
@@ -894,7 +1429,8 @@ GET /api/courses/1/lessons
       "courseId": 1,
       "title": "Как устроен HTTP",
       "position": 1,
-      "durationMinutes": 35
+      "durationMinutes": 35,
+      "completed": false
     }
   ]
 }
@@ -904,7 +1440,7 @@ GET /api/courses/1/lessons
 
 - **Назначение:** Добавить урок в курс.
 - **Доступ:** только admin.
-- **Параметры:** `courseId` в пути; тело: `title`, `content` (10–20000), `position`, `durationMinutes`.
+- **Параметры:** `courseId` в пути; тело: `title`, `content` (10–20000), `position`, `durationMinutes`; необязательные `task`, `tip`, `quizQuestion`, `quizOptions` (2–6), `quizAnswer` (номер с нуля), `quizExplanation`.
 - **Заголовки:** `Authorization: Bearer <accessToken>`, `Content-Type: application/json`.
 - **Успех:** 201.
 - **Ошибки:** 400 неверные данные, 401, 403, 404 нет курса, 409 номер урока занят.
@@ -920,7 +1456,14 @@ Content-Type: application/json
   "title": "Что такое контейнер",
   "content": "Контейнер запускает приложение вместе с его зависимостями.",
   "position": 1,
-  "durationMinutes": 25
+  "durationMinutes": 25,
+  "task": "Запустите контейнер hello-world.",
+  "quizQuestion": "Что запускает контейнер?",
+  "quizOptions": [
+    "Приложение с зависимостями",
+    "Монитор"
+  ],
+  "quizAnswer": 0
 }
 ```
 
@@ -934,19 +1477,28 @@ Content-Type: application/json
     "title": "Что такое контейнер",
     "content": "Контейнер запускает приложение вместе с его зависимостями.",
     "position": 1,
-    "durationMinutes": 25
+    "durationMinutes": 25,
+    "task": "Запустите контейнер hello-world.",
+    "tip": null,
+    "quizQuestion": "Что запускает контейнер?",
+    "quizOptions": [
+      "Приложение с зависимостями",
+      "Монитор"
+    ],
+    "quizAnswer": 0,
+    "quizExplanation": null
   }
 }
 ```
 
 #### GET /api/lessons/:id
 
-- **Назначение:** Текст урока.
+- **Назначение:** Урок: текст, практика, совет и мини-тест (без номера верного ответа).
 - **Доступ:** user и admin.
 - **Параметры:** `id` в пути.
 - **Заголовки:** `Authorization: Bearer <accessToken>`.
 - **Успех:** 200.
-- **Ошибки:** 401, 403 курс не оплачен этим пользователем (администратору доступны все уроки), 404.
+- **Ошибки:** 401, 403 курс не оплачен этим пользователем (администратору доступны все уроки и верный ответ), 404.
 
 Тело запроса отсутствует.
 
@@ -965,13 +1517,59 @@ Authorization: Bearer <accessToken>
     "id": 1,
     "courseId": 1,
     "title": "Как устроен HTTP",
-    "content": "Клиент отправляет запрос: метод, адрес, заголовки и тело. Сервер отвеч…",
+    "content": "Клиент отправляет запрос: метод, адрес, заголовки и иногда тело. Серве…",
     "position": 1,
     "durationMinutes": 35,
+    "task": "Откройте инструменты разработчика в браузере, вкладку Network, и найди…",
+    "tip": "Читайте ответ сервера целиком. Статус и тело ошибки обычно объясняют п…",
+    "quizQuestion": "Какой статус вернуть, если ресурс успешно создан?",
+    "quizOptions": [
+      "200 OK",
+      "201 Created"
+    ],
     "course": {
       "id": 1,
       "title": "REST API на Node.js и Express"
-    }
+    },
+    "completed": true
+  }
+}
+```
+
+#### POST /api/lessons/:id/answer
+
+- **Назначение:** Ответить на мини-тест и засчитать урок.
+- **Доступ:** user и admin.
+- **Параметры:** `id` в пути; тело: `answer` — номер варианта с нуля (пустой объект, если теста нет). Последний пройденный урок выдаёт сертификат.
+- **Заголовки:** `Authorization: Bearer <accessToken>`, `Content-Type: application/json`.
+- **Успех:** 200.
+- **Ошибки:** 400 нет ответа или нет такого варианта, 401, 403, 404.
+
+Пример запроса:
+
+```http
+POST /api/lessons/1/answer
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{
+  "answer": 1
+}
+```
+
+Пример ответа (200):
+
+```json
+{
+  "data": {
+    "correct": true,
+    "explanation": "201 сообщает, что появился новый ресурс.",
+    "progress": {
+      "completed": 2,
+      "total": 4,
+      "percent": 50
+    },
+    "certificateCode": null
   }
 }
 ```
@@ -1007,7 +1605,16 @@ Content-Type: application/json
     "title": "Что такое контейнер",
     "content": "Контейнер запускает приложение вместе с его зависимостями.",
     "position": 1,
-    "durationMinutes": 30
+    "durationMinutes": 30,
+    "task": "Запустите контейнер hello-world.",
+    "tip": null,
+    "quizQuestion": "Что запускает контейнер?",
+    "quizOptions": [
+      "Приложение с зависимостями",
+      "Монитор"
+    ],
+    "quizAnswer": 0,
+    "quizExplanation": null
   }
 }
 ```
@@ -1040,7 +1647,16 @@ Authorization: Bearer <accessToken администратора>
     "title": "Что такое контейнер",
     "content": "Контейнер запускает приложение вместе с его зависимостями.",
     "position": 1,
-    "durationMinutes": 30
+    "durationMinutes": 30,
+    "task": "Запустите контейнер hello-world.",
+    "tip": null,
+    "quizQuestion": "Что запускает контейнер?",
+    "quizOptions": [
+      "Приложение с зависимостями",
+      "Монитор"
+    ],
+    "quizAnswer": 0,
+    "quizExplanation": null
   }
 }
 ```
@@ -1069,20 +1685,25 @@ Authorization: Bearer <accessToken администратора>
 {
   "data": {
     "id": 10,
-    "title": "Docker для разработчиков 96140",
+    "title": "Docker для разработчиков 89551",
     "description": "Образы, контейнеры и запуск приложения вместе с базой данных.",
     "price": 36000,
     "level": "intermediate",
     "isPublished": false,
-    "coverUrl": "/uploads/covers/e9905a65-ad9b-45b2-a3ed-99fae099f661.png",
+    "coverUrl": "/uploads/covers/c0b5fcfc-734f-4269-bad2-07ea0adf4c5c.png",
     "categoryId": 1,
-    "createdAt": "2026-12-01T14:14:56.262Z",
-    "updatedAt": "2026-12-01T14:14:56.284Z"
+    "authorId": 1,
+    "outcomes": [
+      "Собирать образ приложения"
+    ],
+    "project": "Приложение с базой в контейнерах.",
+    "createdAt": "2026-12-01T15:13:11.197Z",
+    "updatedAt": "2026-12-01T15:13:11.227Z"
   }
 }
 ```
 
-### Заявки и записи на курсы
+### Заявки, оплата и записи на курсы
 
 #### POST /api/orders
 
@@ -1117,8 +1738,8 @@ Content-Type: application/json
     "userId": 2,
     "status": "new",
     "total": 57000,
-    "createdAt": "2026-12-01T14:14:56.345Z",
-    "updatedAt": "2026-12-01T14:14:56.345Z",
+    "createdAt": "2026-12-01T15:13:11.297Z",
+    "updatedAt": "2026-12-01T15:13:11.297Z",
     "enrollments": [
       {
         "id": 5,
@@ -1140,7 +1761,200 @@ Content-Type: application/json
           "coverUrl": "/images/covers/prisma.svg"
         }
       }
-    ]
+    ],
+    "payments": []
+  }
+}
+```
+
+#### POST /api/orders/:id/payments
+
+- **Назначение:** Начать тестовую оплату: проверка карты и код на почту.
+- **Доступ:** user и admin.
+- **Параметры:** `id` в пути; тело: `cardNumber` (только тестовые карты), `expiry` ММ/ГГ, `cvc`, `holder`. Номер и CVC не сохраняются.
+- **Заголовки:** `Authorization: Bearer <accessToken>`, `Content-Type: application/json`.
+- **Успех:** 201.
+- **Ошибки:** 400 неверные данные или не тестовая карта, 401, 402 банк отклонил, 403 чужая заявка, 404, 409 заявка уже оплачена или отменена, 429.
+
+Пример запроса:
+
+```http
+POST /api/orders/4/payments
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{
+  "cardNumber": "4242 4242 4242 4242",
+  "expiry": "12/39",
+  "cvc": "123",
+  "holder": "Test Student"
+}
+```
+
+Пример ответа (201):
+
+```json
+{
+  "data": {
+    "id": 3,
+    "orderId": 4,
+    "amount": 57000,
+    "status": "pending",
+    "cardBrand": "Visa",
+    "cardLast4": "4242",
+    "failureReason": null,
+    "receiptNumber": null,
+    "createdAt": "2026-12-01T15:13:11.310Z",
+    "paidAt": null,
+    "emailSent": true,
+    "sentTo": "s***t@example.com"
+  }
+}
+```
+
+#### POST /api/payments/:id/resend
+
+- **Назначение:** Отправить код оплаты ещё раз.
+- **Доступ:** user и admin.
+- **Параметры:** `id` в пути.
+- **Заголовки:** `Authorization: Bearer <accessToken>`.
+- **Успех:** 200.
+- **Ошибки:** 401, 403, 404, 409 платёж завершён, 429 раньше чем через минуту.
+
+Тело запроса отсутствует.
+
+Пример запроса:
+
+```http
+POST /api/payments/3/resend
+Authorization: Bearer <accessToken>
+```
+
+Пример ответа (200):
+
+```json
+{
+  "data": {
+    "id": 3,
+    "emailSent": true,
+    "sentTo": "s***t@example.com"
+  }
+}
+```
+
+#### POST /api/payments/:id/confirm
+
+- **Назначение:** Подтвердить оплату кодом из письма.
+- **Доступ:** user и admin.
+- **Параметры:** `id` в пути; тело: `code`. Не более 3 попыток, 10 минут.
+- **Заголовки:** `Authorization: Bearer <accessToken>`, `Content-Type: application/json`.
+- **Успех:** 200.
+- **Ошибки:** 400 неверный код, 401, 402 попытки или время закончились, 403, 404, 409.
+
+Пример запроса:
+
+```http
+POST /api/payments/3/confirm
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{
+  "code": "{{code}}"
+}
+```
+
+Пример ответа (200):
+
+```json
+{
+  "data": {
+    "id": 3,
+    "orderId": 4,
+    "amount": 57000,
+    "status": "succeeded",
+    "cardBrand": "Visa",
+    "cardLast4": "4242",
+    "failureReason": null,
+    "receiptNumber": "KS-20261201-00003",
+    "createdAt": "2026-12-01T15:13:11.310Z",
+    "paidAt": "2026-12-01T15:13:12.047Z",
+    "order": {
+      "id": 4,
+      "status": "paid",
+      "items": [
+        {
+          "id": 4,
+          "title": "Python для начинающих",
+          "price": 22000
+        },
+        {
+          "id": 6,
+          "title": "Prisma ORM для разработчиков",
+          "price": 35000
+        }
+      ]
+    },
+    "payer": {
+      "name": "Алия Сериккызы",
+      "email": "student@example.com"
+    }
+  }
+}
+```
+
+#### GET /api/payments/:id
+
+- **Назначение:** Чек по платежу.
+- **Доступ:** user и admin.
+- **Параметры:** `id` в пути.
+- **Заголовки:** `Authorization: Bearer <accessToken>`.
+- **Успех:** 200.
+- **Ошибки:** 401, 403 чужой платёж (администратору доступен любой), 404.
+
+Тело запроса отсутствует.
+
+Пример запроса:
+
+```http
+GET /api/payments/3
+Authorization: Bearer <accessToken>
+```
+
+Пример ответа (200):
+
+```json
+{
+  "data": {
+    "id": 3,
+    "orderId": 4,
+    "amount": 57000,
+    "status": "succeeded",
+    "cardBrand": "Visa",
+    "cardLast4": "4242",
+    "failureReason": null,
+    "receiptNumber": "KS-20261201-00003",
+    "createdAt": "2026-12-01T15:13:11.310Z",
+    "paidAt": "2026-12-01T15:13:12.047Z",
+    "order": {
+      "id": 4,
+      "status": "paid",
+      "items": [
+        {
+          "id": 4,
+          "title": "Python для начинающих",
+          "price": 22000
+        },
+        {
+          "id": 6,
+          "title": "Prisma ORM для разработчиков",
+          "price": 35000
+        }
+      ]
+    },
+    "payer": {
+      "name": "Алия Сериккызы",
+      "email": "student@example.com"
+    }
   }
 }
 ```
@@ -1171,10 +1985,10 @@ Authorization: Bearer <accessToken>
     {
       "id": 4,
       "userId": 2,
-      "status": "new",
+      "status": "paid",
       "total": 57000,
-      "createdAt": "2026-12-01T14:14:56.345Z",
-      "updatedAt": "2026-12-01T14:14:56.345Z",
+      "createdAt": "2026-12-01T15:13:11.297Z",
+      "updatedAt": "2026-12-01T15:13:12.046Z",
       "enrollments": [
         {
           "id": 5,
@@ -1195,6 +2009,15 @@ Authorization: Bearer <accessToken>
             "title": "Prisma ORM для разработчиков",
             "coverUrl": "/images/covers/prisma.svg"
           }
+        }
+      ],
+      "payments": [
+        {
+          "id": 3,
+          "status": "succeeded",
+          "cardBrand": "Visa",
+          "cardLast4": "4242",
+          "receiptNumber": "KS-20261201-00003"
         }
       ]
     }
@@ -1227,10 +2050,10 @@ Authorization: Bearer <accessToken>
   "data": {
     "id": 4,
     "userId": 2,
-    "status": "new",
+    "status": "paid",
     "total": 57000,
-    "createdAt": "2026-12-01T14:14:56.345Z",
-    "updatedAt": "2026-12-01T14:14:56.345Z",
+    "createdAt": "2026-12-01T15:13:11.297Z",
+    "updatedAt": "2026-12-01T15:13:12.046Z",
     "enrollments": [
       {
         "id": 5,
@@ -1251,6 +2074,15 @@ Authorization: Bearer <accessToken>
           "title": "Prisma ORM для разработчиков",
           "coverUrl": "/images/covers/prisma.svg"
         }
+      }
+    ],
+    "payments": [
+      {
+        "id": 3,
+        "status": "succeeded",
+        "cardBrand": "Visa",
+        "cardLast4": "4242",
+        "receiptNumber": "KS-20261201-00003"
       }
     ]
   }
@@ -1281,40 +2113,31 @@ Authorization: Bearer <accessToken администратора>
 {
   "data": [
     {
-      "id": 4,
+      "id": 2,
       "userId": 2,
       "status": "new",
-      "total": 57000,
-      "createdAt": "2026-12-01T14:14:56.345Z",
-      "updatedAt": "2026-12-01T14:14:56.345Z",
+      "total": 30000,
+      "createdAt": "2026-12-01T15:13:08.739Z",
+      "updatedAt": "2026-12-01T15:13:08.739Z",
       "enrollments": [
         {
-          "id": 5,
-          "price": 22000,
+          "id": 3,
+          "price": 30000,
           "isActive": true,
           "course": {
-            "id": 4,
-            "title": "Python для начинающих",
-            "coverUrl": "/images/covers/python.svg"
-          }
-        },
-        {
-          "id": 6,
-          "price": 35000,
-          "isActive": true,
-          "course": {
-            "id": 6,
-            "title": "Prisma ORM для разработчиков",
-            "coverUrl": "/images/covers/prisma.svg"
+            "id": 5,
+            "title": "PostgreSQL и SQL на практике",
+            "coverUrl": "/images/covers/postgresql.svg"
           }
         }
       ],
+      "payments": [],
       "user": {
         "id": 2,
         "name": "Алия Сериккызы",
         "email": "student@example.com",
         "role": "user",
-        "createdAt": "2026-12-01T14:14:54.749Z"
+        "createdAt": "2026-12-01T15:13:08.590Z"
       }
     }
   ]
@@ -1333,7 +2156,7 @@ Authorization: Bearer <accessToken администратора>
 Пример запроса:
 
 ```http
-PATCH /api/orders/4/status
+PATCH /api/orders/5/status
 Authorization: Bearer <accessToken администратора>
 Content-Type: application/json
 
@@ -1347,40 +2170,31 @@ Content-Type: application/json
 ```json
 {
   "data": {
-    "id": 4,
+    "id": 5,
     "userId": 2,
     "status": "paid",
-    "total": 57000,
-    "createdAt": "2026-12-01T14:14:56.345Z",
-    "updatedAt": "2026-12-01T14:14:56.372Z",
+    "total": 52000,
+    "createdAt": "2026-12-01T15:13:12.078Z",
+    "updatedAt": "2026-12-01T15:13:12.090Z",
     "enrollments": [
       {
-        "id": 5,
-        "price": 22000,
+        "id": 7,
+        "price": 52000,
         "isActive": true,
         "course": {
-          "id": 4,
-          "title": "Python для начинающих",
-          "coverUrl": "/images/covers/python.svg"
-        }
-      },
-      {
-        "id": 6,
-        "price": 35000,
-        "isActive": true,
-        "course": {
-          "id": 6,
-          "title": "Prisma ORM для разработчиков",
-          "coverUrl": "/images/covers/prisma.svg"
+          "id": 7,
+          "title": "Безопасность веб-приложений",
+          "coverUrl": "/images/covers/security.svg"
         }
       }
     ],
+    "payments": [],
     "user": {
       "id": 2,
       "name": "Алия Сериккызы",
       "email": "student@example.com",
       "role": "user",
-      "createdAt": "2026-12-01T14:14:54.749Z"
+      "createdAt": "2026-12-01T15:13:08.590Z"
     }
   }
 }
@@ -1400,7 +2214,7 @@ Content-Type: application/json
 Пример запроса:
 
 ```http
-PATCH /api/orders/5/cancel
+PATCH /api/orders/6/cancel
 Authorization: Bearer <accessToken>
 ```
 
@@ -1409,15 +2223,15 @@ Authorization: Bearer <accessToken>
 ```json
 {
   "data": {
-    "id": 5,
+    "id": 6,
     "userId": 3,
     "status": "cancelled",
     "total": 30000,
-    "createdAt": "2026-12-01T14:14:56.386Z",
-    "updatedAt": "2026-12-01T14:14:56.396Z",
+    "createdAt": "2026-12-01T15:13:12.101Z",
+    "updatedAt": "2026-12-01T15:13:12.112Z",
     "enrollments": [
       {
-        "id": 7,
+        "id": 8,
         "price": 30000,
         "isActive": null,
         "course": {
@@ -1426,14 +2240,15 @@ Authorization: Bearer <accessToken>
           "coverUrl": "/images/covers/postgresql.svg"
         }
       }
-    ]
+    ],
+    "payments": []
   }
 }
 ```
 
 #### GET /api/enrollments/my
 
-- **Назначение:** Мои курсы: действующие записи.
+- **Назначение:** Мои курсы: оплата, прогресс, следующий урок и сертификат.
 - **Доступ:** user и admin.
 - **Параметры:** нет.
 - **Заголовки:** `Authorization: Bearer <accessToken>`.
@@ -1455,21 +2270,31 @@ Authorization: Bearer <accessToken>
 {
   "data": [
     {
-      "id": 6,
-      "createdAt": "2026-12-01T14:14:56.345Z",
+      "id": 7,
+      "createdAt": "2026-12-01T15:13:12.078Z",
+      "completedAt": null,
+      "certificateCode": null,
       "order": {
-        "id": 4,
+        "id": 5,
         "status": "paid"
       },
       "course": {
-        "id": 6,
-        "title": "Prisma ORM для разработчиков",
-        "level": "intermediate",
-        "coverUrl": "/images/covers/prisma.svg",
-        "_count": {
-          "lessons": 3
+        "id": 7,
+        "title": "Безопасность веб-приложений",
+        "level": "advanced",
+        "coverUrl": "/images/covers/security.svg",
+        "author": {
+          "id": 1,
+          "name": "Арман Сейтов",
+          "avatarUrl": "/images/authors/arman.svg"
         }
-      }
+      },
+      "progress": {
+        "completed": 0,
+        "total": 3,
+        "percent": 0
+      },
+      "nextLessonId": 22
     }
   ]
 }
@@ -1503,7 +2328,8 @@ Authorization: Bearer <accessToken администратора>
     "enrollments": [
       {
         "id": 1,
-        "createdAt": "2026-12-01T14:14:54.856Z",
+        "createdAt": "2026-12-01T15:13:08.729Z",
+        "completedAt": null,
         "order": {
           "id": 1,
           "status": "paid"
@@ -1513,10 +2339,51 @@ Authorization: Bearer <accessToken администратора>
           "name": "Алия Сериккызы",
           "email": "student@example.com",
           "role": "user",
-          "createdAt": "2026-12-01T14:14:54.749Z"
+          "createdAt": "2026-12-01T15:13:08.590Z"
         }
       }
     ]
+  }
+}
+```
+
+### Сертификаты
+
+#### GET /api/certificates/:code
+
+- **Назначение:** Проверить подлинность сертификата по номеру.
+- **Доступ:** все (guest).
+- **Параметры:** `code` в пути вида KS-XXXX-XXXX.
+- **Заголовки:** не требуются.
+- **Успех:** 200.
+- **Ошибки:** 400 неверный формат, 404 нет сертификата или заявка отменена.
+
+Тело запроса отсутствует.
+
+Пример запроса:
+
+```http
+GET /api/certificates/KS-DNL2-EJC9
+```
+
+Пример ответа (200):
+
+```json
+{
+  "data": {
+    "code": "KS-DNL2-EJC9",
+    "studentName": "Данияр Ахметов",
+    "completedAt": "2026-12-01T15:13:08.753Z",
+    "course": {
+      "id": 3,
+      "title": "JavaScript: основы языка"
+    },
+    "author": {
+      "name": "Руслан Ким",
+      "headline": "Объясняет программирование через маленькие работающие программы"
+    },
+    "lessons": 4,
+    "minutes": 145
   }
 }
 ```
@@ -1605,16 +2472,25 @@ Authorization: Bearer <accessToken администратора>
 
 | Адрес | Страница | Доступ |
 |---|---|---|
-| `#/` | каталог с фильтрами | все |
-| `#/courses/:id` | карточка курса | все |
-| `#/login`, `#/register` | вход и регистрация | все |
-| `#/cart` | корзина и оформление заявки | все (оформление — после входа) |
-| `#/orders`, `#/learn`, `#/lessons/:id` | мои заявки, мои курсы, урок | user |
-| `#/admin/…` | курсы, уроки, заявки, направления | admin |
+| `#/` | главная: поиск, как проходит обучение, новые курсы, авторы | все |
+| `#/catalog` | каталог с фильтрами | все |
+| `#/courses/:id`, `#/authors/:id` | курс и автор | все |
+| `#/login`, `#/register`, `#/verify`, `#/forgot` | вход, регистрация, код из письма, новый пароль | все |
+| `#/cart` | корзина | все (оформление — после входа) |
+| `#/pay/:id`, `#/receipt/:id`, `#/orders` | оплата, чек, заявки | user |
+| `#/learn`, `#/lessons/:id`, `#/profile` | обучение, урок, профиль | user |
+| `#/certificate/:code` | сертификат | все по номеру |
+| `#/admin/…` | курсы, уроки, заявки, авторы, направления | admin |
 
-Токен хранится в `localStorage`; кнопка «Выйти» удаляет его. Получив 401, клиент завершает сеанс и открывает страницу входа.
+Токен хранится в `localStorage`; кнопка «Выйти» удаляет его. Получив 401, клиент завершает сеанс и открывает страницу входа. На телефоне главные разделы расположены внизу экрана.
 
-<img src="docs/screenshots/course-mobile.png" alt="Карточка курса на телефоне" width="300">
+<img src="docs/screenshots/course-mobile.png" alt="Курс на телефоне" width="300">
+
+![Каталог](docs/screenshots/catalog.jpg)
+
+![Урок с практикой и мини-тестом](docs/screenshots/lesson.jpg)
+
+![Заявки в управлении](docs/screenshots/admin-orders.jpg)
 
 Проверка CORS: запустите клиент отдельно (`npx serve frontend -l 5500`) и откройте <http://localhost:5500>. Запросы идут на порт 3000 и разрешены, потому что `http://localhost:5500` указан в `CORS_ORIGINS`.
 
@@ -1622,7 +2498,9 @@ Authorization: Bearer <accessToken администратора>
 
 - Пароли хранятся как хеши Argon2id; `passwordHash` не возвращается ни одним маршрутом.
 - Публичная регистрация всегда создаёт роль `user`.
-- Вход не сообщает, существует ли email: ответ и время проверки одинаковы.
+- Вход не сообщает, существует ли email: ответ и время проверки одинаковы; повторная отправка и восстановление пароля тоже.
+- Войти можно только после подтверждения почты; коды одноразовые, с ограничением попыток и срока.
+- Данные карты не сохраняются; настоящие карты не принимаются.
 - Все запросы к базе выполняются Prisma с параметрами — это защита от SQL-инъекций.
 - Принимаются только перечисленные поля; типы проверяются (`"100"` вместо числа даёт 400).
 - Helmet, список разрешённых origin для CORS, ограничение частоты запросов.
@@ -1651,7 +2529,8 @@ Render и Ubuntu Server (systemd, Nginx, UFW), обновление, откат 
 
 ## Ограничения
 
-- Оплата не подключена: администратор подтверждает её вручную.
-- Нет refresh token и восстановления пароля; выход удаляет токен на клиенте, а выданный токен действует до окончания срока.
+- Оплата тестовая: настоящий эквайринг не подключён.
+- Нет refresh token; выход и смена пароля не отзывают уже выданный токен, он действует до окончания срока.
+- Если SMTP не настроен, письма не уходят пользователям.
 - Счётчики ограничения запросов хранятся в памяти одного процесса.
 - На Render без постоянного диска загруженные обложки не сохраняются между перезапусками.

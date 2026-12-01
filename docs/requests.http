@@ -2,6 +2,8 @@
 @base = http://localhost:3000
 @adminPassword = ЗАМЕНИТЕ_НА_SEED_ADMIN_PASSWORD
 @userPassword = ЗАМЕНИТЕ_НА_SEED_USER_PASSWORD
+# Код из письма (ящик http://localhost:8025) вписывайте сюда перед запросами с {{code}}
+@code = 000000
 
 # @name adminLogin
 POST {{base}}/api/auth/login
@@ -28,11 +30,43 @@ GET {{base}}/api/health
 GET {{base}}/api
 
 ###
-# Регистрация пользователя с ролью user
+# Открытые настройки: тестовые карты и локальная почта
+GET {{base}}/api/config
+
+###
+# Регистрация пользователя с ролью user и отправка кода на почту
 POST {{base}}/api/auth/register
 Content-Type: application/json
 
-{"name":"Мадина Омарова","email":"madina96140@example.com","password":"Passw0rd123"}
+{"name":"Мадина Омарова","email":"madina89551@example.com","password":"Passw0rd123"}
+
+###
+# Отправить код подтверждения ещё раз (не чаще раза в минуту)
+POST {{base}}/api/auth/resend
+Content-Type: application/json
+
+{"email":"madina89551@example.com"}
+
+###
+# Подтвердить почту кодом из письма и получить JWT
+POST {{base}}/api/auth/verify
+Content-Type: application/json
+
+{"email":"madina89551@example.com","code":"{{code}}"}
+
+###
+# Запросить код для смены пароля
+POST {{base}}/api/auth/password/forgot
+Content-Type: application/json
+
+{"email":"madina89551@example.com"}
+
+###
+# Задать новый пароль по коду и войти
+POST {{base}}/api/auth/password/reset
+Content-Type: application/json
+
+{"email":"madina89551@example.com","code":"{{code}}","password":"NewPassw0rd1"}
 
 ###
 # Вход и получение JWT
@@ -45,6 +79,36 @@ Content-Type: application/json
 # Профиль владельца токена
 GET {{base}}/api/auth/me
 Authorization: Bearer {{user}}
+
+###
+# Список авторов с числом курсов
+GET {{base}}/api/authors
+
+###
+# Автор и его курсы
+GET {{base}}/api/authors/1
+
+###
+# Добавить автора
+# @name create_author
+POST {{base}}/api/authors
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"name":"Ержан Тест 89551","headline":"Преподаёт мобильную разработку","bio":"Ведёт практические занятия по приложениям для телефонов."}
+
+###
+# Изменить автора
+PATCH {{base}}/api/authors/{{create_author.response.body.data.id}}
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"quote":"Начинайте с маленького экрана."}
+
+###
+# Удалить автора без курсов
+DELETE {{base}}/api/authors/{{create_author.response.body.data.id}}
+Authorization: Bearer {{admin}}
 
 ###
 # Список направлений с числом курсов
@@ -61,7 +125,7 @@ POST {{base}}/api/categories
 Authorization: Bearer {{admin}}
 Content-Type: application/json
 
-{"name":"Тестирование 96140","slug":"qa-96140","description":"Проверка качества программ"}
+{"name":"Тестирование 89551","slug":"qa-89551","description":"Проверка качества программ"}
 
 ###
 # Изменить направление
@@ -81,7 +145,7 @@ Authorization: Bearer {{admin}}
 GET {{base}}/api/courses?level=beginner&sort=price_desc&limit=1
 
 ###
-# Карточка курса с направлением и программой
+# Карточка курса: направление, автор, навыки, проект и программа
 GET {{base}}/api/courses/1
 
 ###
@@ -91,7 +155,7 @@ POST {{base}}/api/courses
 Authorization: Bearer {{admin}}
 Content-Type: application/json
 
-{"title":"Docker для разработчиков 96140","description":"Образы, контейнеры и запуск приложения вместе с базой данных.","price":40000,"level":"intermediate","categoryId":1}
+{"title":"Docker для разработчиков 89551","description":"Образы, контейнеры и запуск приложения вместе с базой данных.","price":40000,"level":"intermediate","categoryId":1,"authorId":1,"outcomes":["Собирать образ приложения"],"project":"Приложение с базой в контейнерах."}
 
 ###
 # Изменить часть полей курса
@@ -102,7 +166,7 @@ Content-Type: application/json
 {"price":36000,"isPublished":false}
 
 ###
-# Программа курса без текстов уроков
+# Программа курса без текстов уроков, с отметками о прохождении
 GET {{base}}/api/courses/1/lessons
 
 ###
@@ -112,12 +176,20 @@ POST {{base}}/api/courses/{{create_course.response.body.data.id}}/lessons
 Authorization: Bearer {{admin}}
 Content-Type: application/json
 
-{"title":"Что такое контейнер","content":"Контейнер запускает приложение вместе с его зависимостями.","position":1,"durationMinutes":25}
+{"title":"Что такое контейнер","content":"Контейнер запускает приложение вместе с его зависимостями.","position":1,"durationMinutes":25,"task":"Запустите контейнер hello-world.","quizQuestion":"Что запускает контейнер?","quizOptions":["Приложение с зависимостями","Монитор"],"quizAnswer":0}
 
 ###
-# Текст урока
+# Урок: текст, практика, совет и мини-тест (без номера верного ответа)
 GET {{base}}/api/lessons/1
 Authorization: Bearer {{user}}
+
+###
+# Ответить на мини-тест и засчитать урок
+POST {{base}}/api/lessons/1/answer
+Authorization: Bearer {{user}}
+Content-Type: application/json
+
+{"answer":1}
 
 ###
 # Изменить урок
@@ -147,6 +219,33 @@ Content-Type: application/json
 {"courseIds":[4,6]}
 
 ###
+# Начать тестовую оплату: проверка карты и код на почту
+# @name create_payment
+POST {{base}}/api/orders/{{create_order.response.body.data.id}}/payments
+Authorization: Bearer {{user}}
+Content-Type: application/json
+
+{"cardNumber":"4242 4242 4242 4242","expiry":"12/39","cvc":"123","holder":"Test Student"}
+
+###
+# Отправить код оплаты ещё раз
+POST {{base}}/api/payments/{{create_payment.response.body.data.id}}/resend
+Authorization: Bearer {{user}}
+
+###
+# Подтвердить оплату кодом из письма
+POST {{base}}/api/payments/{{create_payment.response.body.data.id}}/confirm
+Authorization: Bearer {{user}}
+Content-Type: application/json
+
+{"code":"{{code}}"}
+
+###
+# Чек по платежу
+GET {{base}}/api/payments/{{create_payment.response.body.data.id}}
+Authorization: Bearer {{user}}
+
+###
 # Заявки текущего пользователя
 GET {{base}}/api/orders/my
 Authorization: Bearer {{user}}
@@ -163,7 +262,7 @@ Authorization: Bearer {{admin}}
 
 ###
 # Подтвердить оплату или отменить заявку
-PATCH {{base}}/api/orders/{{create_order.response.body.data.id}}/status
+PATCH {{base}}/api/orders/{{create_manual.response.body.data.id}}/status
 Authorization: Bearer {{admin}}
 Content-Type: application/json
 
@@ -183,7 +282,7 @@ PATCH {{base}}/api/orders/{{create_second.response.body.data.id}}/cancel
 Authorization: Bearer {{user}}
 
 ###
-# Мои курсы: действующие записи
+# Мои курсы: оплата, прогресс, следующий урок и сертификат
 GET {{base}}/api/enrollments/my
 Authorization: Bearer {{user}}
 
@@ -191,3 +290,7 @@ Authorization: Bearer {{user}}
 # Студенты, записанные на курс
 GET {{base}}/api/courses/1/students
 Authorization: Bearer {{admin}}
+
+###
+# Проверить подлинность сертификата по номеру
+GET {{base}}/api/certificates/KS-DNL2-EJC9

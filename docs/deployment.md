@@ -8,13 +8,14 @@
 
 1. Загрузить репозиторий на GitHub.
 2. В [панели Render](https://dashboard.render.com) выбрать **New → Blueprint** и указать репозиторий.
-3. Ввести значения `SEED_ADMIN_PASSWORD` и `SEED_USER_PASSWORD` (минимум 8 символов). `JWT_SECRET` Render создаст сам.
+3. Ввести значения `SEED_ADMIN_PASSWORD` и `SEED_USER_PASSWORD` (минимум 8 символов), данные почты `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` и адрес сайта `APP_URL`. `JWT_SECRET` Render создаст сам.
 4. Дождаться сборки. При запуске выполняются `prisma migrate deploy`, `prisma/seed.js` и `server.js`.
 5. Проверить выпуск: `node scripts/smoke-test.js https://АДРЕС.onrender.com`.
 
 Особенности бесплатного тарифа (проверьте актуальные условия на сайте Render):
 
 - сервис засыпает без запросов, и первый ответ после паузы приходит с задержкой;
+- исходящие соединения на почтовые порты 25, 465 и 587 [заблокированы](https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports): выберите почтовый сервис с портом 2525 (уже указан в `render.yaml`) или платный тариф. Без почты новые пользователи не получат код;
 - диск временный: загруженные обложки пропадают при перезапуске, картинки начальных курсов остаются (они лежат в репозитории);
 - бесплатная база PostgreSQL выдаётся на ограниченный срок.
 
@@ -29,6 +30,7 @@
 | Выпуски приложения | `/opt/online-courses/releases/<дата-время>`, ссылка `current` |
 | Секреты и настройки | `/etc/online-courses.env` (владелец root, группа courses, права 640) |
 | Загруженные обложки | `/var/lib/online-courses/covers` |
+| Письма без SMTP | `/var/lib/online-courses/outbox` |
 | Резервные копии базы | `/var/backups/online-courses` |
 | Служба | `online-courses.service` (пользователь `courses`) |
 | Прокси | `/etc/nginx/sites-available/online-courses` |
@@ -48,6 +50,12 @@ sudo deploy/setup-server.sh https://github.com/ВАШ_ЛОГИН/online-courses-
 ```bash
 sudo grep SEED /etc/online-courses.env
 ```
+
+### Почта на сервере
+
+Сразу после установки письма складываются в `/var/lib/online-courses/outbox` и никуда не отправляются. Для настоящей отправки отредактируйте `/etc/online-courses.env`: `MAIL_TRANSPORT="smtp"`, заполните `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, проверьте `APP_URL` и выполните `sudo systemctl restart online-courses`.
+
+Прочитать последнее письмо без SMTP: `sudo sh -c 'cat "$(ls -t /var/lib/online-courses/outbox/*.json | head -1)"'`.
 
 ### Обновление
 
@@ -78,6 +86,7 @@ sudo deploy/update.sh https://github.com/ВАШ_ЛОГИН/online-courses-api.gi
 - [ ] `node scripts/smoke-test.js http://АДРЕС` — все проверки пройдены;
 - [ ] вход: `SMOKE_EMAIL=… SMOKE_PASSWORD=… node scripts/smoke-test.js http://АДРЕС`;
 - [ ] в браузере открываются каталог, карточка курса и вход;
+- [ ] регистрация присылает письмо с кодом, а тестовая оплата — код и чек;
 - [ ] `sudo journalctl -u online-courses -n 50` без ошибок;
 - [ ] `sudo ufw status` — открыты только SSH и HTTP.
 
