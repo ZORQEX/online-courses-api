@@ -15,6 +15,7 @@ import { enrollmentRoutes } from "./enrollmentRoutes.js";
 import { lessonRoutes } from "./lessonRoutes.js";
 import { createOrderRoutes } from "./orderRoutes.js";
 import { createPaymentRoutes } from "./paymentRoutes.js";
+import { reviewRoutes } from "./reviewRoutes.js";
 
 export function createApiRouter({ rateLimitMax, authRateLimitMax, codeRateLimitMax } = {}) {
   const router = Router();
@@ -40,6 +41,7 @@ export function createApiRouter({ rateLimitMax, authRateLimitMax, codeRateLimitM
           "/api/enrollments",
           "/api/payments",
           "/api/certificates",
+          "/api/reviews",
           "/api/config",
           "/api/health"
         ]
@@ -56,6 +58,7 @@ export function createApiRouter({ rateLimitMax, authRateLimitMax, codeRateLimitM
   router.use("/orders", createOrderRoutes(codeLimiter));
   router.use("/payments", createPaymentRoutes(codeLimiter));
   router.use("/certificates", certificateRoutes);
+  router.use("/reviews", reviewRoutes);
   router.use("/enrollments", enrollmentRoutes);
 
   return router;

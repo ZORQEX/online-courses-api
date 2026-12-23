@@ -1,7 +1,8 @@
 import { assetUrl } from "./api.js";
 import { addToCart, inCart } from "./cart.js";
 import { h } from "./dom.js";
-import { LEVELS, formatPrice, lessonCount, toast } from "./ui.js";
+import { icon } from "./icons.js";
+import { LEVELS, formatPrice, formatRating, lessonCount, toast } from "./ui.js";
 
 export function avatar(person, size = 40) {
   if (person?.avatarUrl) {
@@ -9,6 +10,29 @@ export function avatar(person, size = 40) {
   }
   const initials = (person?.name ?? "?").split(/\s+/).slice(0, 2).map((word) => word[0]).join("");
   return h("span", { class: `avatar avatar-text avatar-${size}`, "aria-hidden": "true" }, initials.toUpperCase());
+}
+
+// Пять звёзд: серый ряд и жёлтый поверх него, обрезанный по доле оценки (4,5 из 5 — девять десятых ширины).
+export function stars(value, size = 16) {
+  const row = (name) => h("span", { class: name }, [1, 2, 3, 4, 5].map(() => icon("star", size)));
+  return h(
+    "span",
+    { class: "stars", role: "img", "aria-label": value > 0 ? `Оценка ${formatRating(value)} из 5` : "Оценок пока нет" },
+    row("stars-row stars-back"),
+    h("span", { class: "stars-front", style: `width: ${Math.max(0, Math.min(5, value)) * 20}%` }, row("stars-row"))
+  );
+}
+
+// Строка рейтинга для карточки и шапки курса.
+export function ratingLine(course, size = 15) {
+  if (!course.ratingCount) return h("p", { class: "rating rating-none" }, "Пока без оценок");
+  return h(
+    "p",
+    { class: "rating" },
+    stars(course.ratingAvg, size),
+    h("b", {}, formatRating(course.ratingAvg)),
+    h("span", {}, `(${course.ratingCount})`)
+  );
 }
 
 export function progressBar(progress, label = true) {
@@ -62,6 +86,7 @@ export function courseCard(course, enrolled) {
       h("h3", {}, h("a", { href: link }, course.title)),
       course.author &&
         h("a", { class: "byline", href: `#/authors/${course.author.id}` }, avatar(course.author, 28), h("span", {}, course.author.name)),
+      ratingLine(course),
       course.project && h("p", { class: "card-project" }, h("b", {}, "Соберёте: "), course.project),
       h(
         "p",

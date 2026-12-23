@@ -13,7 +13,7 @@ import {
 } from "./common.js";
 
 export const COURSE_LEVELS = ["beginner", "intermediate", "advanced"];
-export const COURSE_SORTS = ["newest", "title", "price_asc", "price_desc"];
+export const COURSE_SORTS = ["newest", "title", "price_asc", "price_desc", "rating"];
 export const COURSE_FIELDS = [
   "title",
   "description",

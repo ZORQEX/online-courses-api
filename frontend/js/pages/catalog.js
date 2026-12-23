@@ -8,6 +8,7 @@ import { searchForm } from "./home.js";
 const FILTERS = ["search", "categoryId", "level", "minPrice", "maxPrice", "sort", "page"];
 const SORTS = {
   newest: "Сначала новые",
+  rating: "Лучше оценённые",
   price_asc: "Сначала дешёвые",
   price_desc: "Сначала дорогие",
   title: "По названию"

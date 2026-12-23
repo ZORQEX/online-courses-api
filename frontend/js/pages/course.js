@@ -1,10 +1,11 @@
 import { api, assetUrl } from "../api.js";
 import { addToCart, inCart } from "../cart.js";
-import { avatar, progressBar } from "../components.js";
+import { avatar, progressBar, ratingLine } from "../components.js";
 import { h } from "../dom.js";
 import { icon } from "../icons.js";
 import { getUser, isAdmin } from "../session.js";
 import { LEVELS, formatPrice, lessonCount, plural, toast } from "../ui.js";
+import { reviewsSection } from "./reviews.js";
 
 export async function coursePage({ params }) {
   const [{ data: course }, mine] = await Promise.all([
@@ -22,6 +23,16 @@ export async function coursePage({ params }) {
   const minutes = course.lessons.reduce((sum, lesson) => sum + lesson.durationMinutes, 0);
   const tasks = course.lessons.filter((lesson) => lesson.hasTask).length;
   const quizzes = course.lessons.filter((lesson) => lesson.hasQuiz).length;
+
+  // Рейтинг в шапке ведёт к отзывам и обновляется, когда студент меняет свой отзыв.
+  const headRating = h("button", {
+    type: "button",
+    class: "rating-link",
+    title: "Перейти к отзывам",
+    onclick: () => document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" })
+  });
+  const paintRating = (data) => headRating.replaceChildren(ratingLine(data, 18));
+  paintRating(course);
 
   const purchase = h("div", { class: "buy-actions" });
   const mobileBar = h("div", { class: "buy-bar" });
@@ -96,6 +107,7 @@ export async function coursePage({ params }) {
             h("span", { class: "pill" }, plural(minutes, "минута", "минуты", "минут")),
             course.isPublished === false && h("span", { class: "flag" }, "Черновик")
           ),
+          headRating,
           course.author &&
             h("a", { class: "byline byline-large", href: `#/authors/${course.author.id}` }, avatar(course.author, 48), h("span", {}, h("b", {}, course.author.name), h("small", {}, course.author.headline)))
         )
@@ -157,6 +169,7 @@ export async function coursePage({ params }) {
                 )
               )
         ),
+        reviewsSection(course, (meta) => paintRating({ ratingAvg: meta.average, ratingCount: meta.count })),
         course.author &&
           h(
             "section",

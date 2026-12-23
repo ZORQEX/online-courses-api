@@ -697,3 +697,34 @@ export const demoProgress = [
   { email: "student@example.com", cover: "rest-api", lessons: 2 },
   { email: "student2@example.com", cover: "javascript", lessons: 4 }
 ];
+
+// Студенты для демонстрации отзывов: каждый «прошёл» несколько курсов и оставил оценку.
+export const demoReviewers = [
+  { email: "aigerim@example.com", name: "Айгерим Нурлан" },
+  { email: "erlan@example.com", name: "Ерлан Мусин" },
+  { email: "madina@example.com", name: "Мадина Касымова" },
+  { email: "timur@example.com", name: "Тимур Бекетов" }
+];
+
+export const demoReviews = [
+  { cover: "rest-api", email: "student@example.com", rating: 5, comment: "После последнего урока у меня работает собственный API с авторизацией. Задания после уроков не дают просто пролистать теорию." },
+  { cover: "rest-api", email: "erlan@example.com", rating: 5, comment: "Понятно объяснили JWT и роли. Тесты в конце курса — то, чего не хватало в других материалах." },
+  { cover: "rest-api", email: "timur@example.com", rating: 4, comment: "Хороший темп. Хотелось бы больше примеров с ошибками базы данных." },
+  { cover: "html-css", email: "student@example.com", rating: 5, comment: "Первый курс, который я прошла до конца. Мини-тест после каждого урока помогает закрепить." },
+  { cover: "html-css", email: "madina@example.com", rating: 5, comment: "Бесплатный курс, а сертификат настоящий: его проверили по номеру." },
+  { cover: "html-css", email: "aigerim@example.com", rating: 4, comment: null },
+  { cover: "javascript", email: "student2@example.com", rating: 4, comment: "Много практики. Раздел про асинхронность пришлось перечитать дважды, но в итоге всё встало на места." },
+  { cover: "javascript", email: "erlan@example.com", rating: 5, comment: "Советы автора после уроков — лучшая часть курса." },
+  { cover: "javascript", email: "madina@example.com", rating: 4, comment: null },
+  { cover: "javascript", email: "timur@example.com", rating: 3, comment: "Начало слишком простое для тех, кто уже писал код." },
+  { cover: "python", email: "aigerim@example.com", rating: 5, comment: "Понравилось, что каждый урок заканчивается маленьким проектом." },
+  { cover: "python", email: "timur@example.com", rating: 4, comment: null },
+  { cover: "postgresql", email: "erlan@example.com", rating: 5, comment: "Наконец-то поняла индексы и транзакции на примерах, а не по определениям." },
+  { cover: "postgresql", email: "madina@example.com", rating: 4, comment: null },
+  { cover: "postgresql", email: "aigerim@example.com", rating: 5, comment: null },
+  { cover: "prisma", email: "timur@example.com", rating: 5, comment: "Миграции разобраны по шагам, проект получился рабочим." },
+  { cover: "security", email: "madina@example.com", rating: 5, comment: "Хеширование паролей и защита от инъекций объяснены очень наглядно." },
+  { cover: "security", email: "student2@example.com", rating: 4, comment: null },
+  { cover: "ui-design", email: "aigerim@example.com", rating: 4, comment: "Много про сетку и типографику, мало про цвет, но курс полезный." }
+];
+

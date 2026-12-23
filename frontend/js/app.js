@@ -23,6 +23,7 @@ import { ordersPage } from "./pages/orders.js";
 import { payPage, receiptPage } from "./pages/pay.js";
 import { profilePage } from "./pages/profile.js";
 import { getToken, getUser, isAdmin, onSessionChange, updateUser } from "./session.js";
+import { setupThemeToggle } from "./theme.js";
 import { emptyState } from "./ui.js";
 
 // access: "auth" — нужен вход, "admin" — нужна роль администратора.
@@ -55,6 +56,7 @@ const ROUTES = [
 const main = document.getElementById("main");
 const nav = document.getElementById("nav");
 const tabbar = document.getElementById("tabbar");
+setupThemeToggle(document.getElementById("theme-slot"));
 
 function match(path) {
   const parts = path.split("/").filter(Boolean);

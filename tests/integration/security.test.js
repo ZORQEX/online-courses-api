@@ -52,7 +52,7 @@ describe("защитные заголовки и CORS", () => {
       .set("Access-Control-Request-Method", "PATCH")
       .expect(204);
 
-    expect(response.headers["access-control-allow-methods"]).toBe("GET,POST,PATCH,DELETE");
+    expect(response.headers["access-control-allow-methods"]).toBe("GET,POST,PUT,PATCH,DELETE");
     expect(response.headers["access-control-allow-headers"]).toBe("Content-Type,Authorization");
   });
 });

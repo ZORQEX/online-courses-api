@@ -33,6 +33,9 @@ export function plural(count, one, few, many) {
   return `${count} ${many}`;
 }
 
+// Оценка с запятой: 4,7. Целое число остаётся с одним знаком — 5,0, чтобы столбец не прыгал.
+export const formatRating = (value) => value.toFixed(1).replace(".", ",");
+export const reviewCount = (count) => plural(count, "отзыв", "отзыва", "отзывов");
 export const lessonCount = (count) => plural(count, "урок", "урока", "уроков");
 export const courseCount = (count) => plural(count, "курс", "курса", "курсов");
 

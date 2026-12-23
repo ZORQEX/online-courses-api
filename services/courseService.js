@@ -47,7 +47,9 @@ const SORT_ORDERS = {
   newest: [{ createdAt: "desc" }, { id: "desc" }],
   title: [{ title: "asc" }],
   price_asc: [{ price: "asc" }, { id: "asc" }],
-  price_desc: [{ price: "desc" }, { id: "asc" }]
+  price_desc: [{ price: "desc" }, { id: "asc" }],
+  // Лучше оценённые выше; при равной средней — те, у кого больше отзывов.
+  rating: [{ ratingAvg: "desc" }, { ratingCount: "desc" }, { id: "asc" }]
 };
 
 export function buildCourseFilter(query, viewer) {

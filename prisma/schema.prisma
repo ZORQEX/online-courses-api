@@ -51,6 +51,7 @@ model User {
   enrollments Enrollment[]
   emailCodes  EmailCode[]
   progress    LessonProgress[]
+  reviews     Review[]
 
   @@map("users")
 }
@@ -111,6 +112,9 @@ model Course {
   authorId    Int?        @map("author_id")
   outcomes    String[]    @default([]) // чему научится студент
   project     String?     @db.VarChar(600) // что студент соберёт к концу курса
+  // Средняя оценка и число отзывов пересчитываются при каждом изменении отзыва: каталог сортируется без подсчёта на лету.
+  ratingAvg   Float       @default(0) @map("rating_avg")
+  ratingCount Int         @default(0) @map("rating_count")
   createdAt   DateTime    @default(now()) @map("created_at")
   updatedAt   DateTime    @updatedAt @map("updated_at")
 
@@ -119,9 +123,11 @@ model Course {
   author      Author?      @relation(fields: [authorId], references: [id], onDelete: Restrict)
   lessons     Lesson[]
   enrollments Enrollment[]
+  reviews     Review[]
 
   @@index([categoryId])
   @@index([authorId])
+  @@index([ratingAvg, ratingCount])
   @@map("courses")
 }
 
@@ -224,4 +230,22 @@ model Enrollment {
   @@index([courseId])
   @@index([orderId])
   @@map("enrollments")
+}
+
+/// Отзыв студента о курсе: оценка от 1 до 5 и необязательный комментарий. Один отзыв на пару «студент — курс».
+model Review {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  courseId  Int      @map("course_id")
+  rating    Int
+  comment   String?  @db.VarChar(1000)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@index([courseId, createdAt])
+  @@map("reviews")
 }

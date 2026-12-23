@@ -9,7 +9,8 @@ try {
 const { prisma } = await import("../config/prisma.js");
 const { hashPassword } = await import("../services/passwordService.js");
 const { generateCertificateCode } = await import("../utils/codes.js");
-const { authors, categories, courses, demoProgress } = await import("./seedData.js");
+const { authors, categories, courses, demoProgress, demoReviewers, demoReviews } = await import("./seedData.js");
+const { recalculateRating } = await import("../services/reviewService.js");
 
 function seedPassword(name) {
   const value = process.env[name];
@@ -175,6 +176,64 @@ async function createDemoActivity(users, byCover) {
   }
 }
 
+// Демо-отзывы: студент записывается на курс (если ещё не записан) и оставляет оценку.
+// Уже существующие отзывы не меняются, поэтому правки пользователей сохраняются.
+async function seedDemoReviews(users) {
+  const password = seedPassword("SEED_USER_PASSWORD");
+  for (const reviewer of demoReviewers) {
+    users[reviewer.email] = await prisma.user.upsert({
+      where: { email: reviewer.email },
+      update: {},
+      create: { ...reviewer, role: "user", emailVerified: true, passwordHash: await hashPassword(password) }
+    });
+  }
+
+  const touched = new Set();
+  for (const { cover, email, rating, comment } of demoReviews) {
+    const title = courses.find((course) => course.cover === cover)?.title;
+    const course = title && (await prisma.course.findUnique({ where: { title } }));
+    const user = users[email];
+    if (!course || !user) continue;
+
+    const enrolled = await prisma.enrollment.findFirst({
+      where: { userId: user.id, courseId: course.id, isActive: true },
+      select: { id: true }
+    });
+    if (!enrolled) {
+      const order = await prisma.order.create({
+        data: {
+          userId: user.id,
+          status: "paid",
+          total: course.price,
+          enrollments: { create: [{ userId: user.id, courseId: course.id, price: course.price }] }
+        }
+      });
+      if (course.price > 0) {
+        await prisma.payment.create({
+          data: {
+            orderId: order.id,
+            amount: course.price,
+            status: "succeeded",
+            cardBrand: "Visa",
+            cardLast4: "4242",
+            paidAt: new Date(),
+            receiptNumber: `KS-DEMO-${String(order.id).padStart(5, "0")}`
+          }
+        });
+      }
+    }
+
+    await prisma.review.upsert({
+      where: { userId_courseId: { userId: user.id, courseId: course.id } },
+      update: {},
+      create: { userId: user.id, courseId: course.id, rating, comment }
+    });
+    touched.add(course.id);
+  }
+
+  for (const courseId of touched) await recalculateRating(prisma, courseId);
+}
+
 try {
   const users = await seedUsers();
   const authorIds = await seedAuthors();
@@ -184,16 +243,18 @@ try {
   } else {
     await enrichContent(authorIds);
   }
+  await seedDemoReviews(users);
 
-  const [userCount, authorCount, courseCount, lessonCount, orderCount] = await Promise.all([
+  const [userCount, authorCount, courseCount, lessonCount, orderCount, reviewCount] = await Promise.all([
     prisma.user.count(),
     prisma.author.count(),
     prisma.course.count(),
     prisma.lesson.count(),
-    prisma.order.count()
+    prisma.order.count(),
+    prisma.review.count()
   ]);
   console.log(
-    `Seed готов: пользователей ${userCount}, авторов ${authorCount}, курсов ${courseCount}, уроков ${lessonCount}, заявок ${orderCount}`
+    `Seed готов: пользователей ${userCount}, авторов ${authorCount}, курсов ${courseCount}, уроков ${lessonCount}, заявок ${orderCount}, отзывов ${reviewCount}`
   );
 } finally {
   await prisma.$disconnect();

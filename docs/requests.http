@@ -294,3 +294,34 @@ Authorization: Bearer {{admin}}
 ###
 # Проверить подлинность сертификата по номеру
 GET {{base}}/api/certificates/KS-DNL2-EJC9
+
+###
+# Отзывы о курсе со сводкой оценок (страницы: page, limit)
+GET {{base}}/api/courses/1/reviews?limit=5
+
+###
+# Свой отзыв и право его оставить
+GET {{base}}/api/courses/1/reviews/my
+Authorization: Bearer {{user}}
+
+###
+# Оставить или изменить свой отзыв (нужна запись на курс; иначе 403)
+PUT {{base}}/api/courses/1/reviews/my
+Authorization: Bearer {{user}}
+Content-Type: application/json
+
+{ "rating": 5, "comment": "После последнего урока у меня работает собственный API с авторизацией." }
+
+###
+# Каталог, лучшие по оценке сверху
+GET {{base}}/api/courses?sort=rating
+
+###
+# Удалить свой отзыв
+DELETE {{base}}/api/courses/1/reviews/my
+Authorization: Bearer {{user}}
+
+###
+# Удалить любой отзыв (модерация, только admin)
+DELETE {{base}}/api/reviews/3
+Authorization: Bearer {{admin}}
