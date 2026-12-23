@@ -10,7 +10,7 @@ function apply(theme) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0d1226" : "#14204d");
 }
 
-// Кнопка в шапке: переключает тему и запоминает выбор. Пока выбор не сделан, действует настройка системы.
+// Кнопка в шапке: переключает тему и запоминает выбор. По умолчанию сайт светлый.
 export function setupThemeToggle(container) {
   const button = h("button", { type: "button", class: "theme-toggle" });
 
@@ -29,18 +29,6 @@ export function setupThemeToggle(container) {
     } catch {
       // Без localStorage тема действует до перезагрузки страницы.
     }
-    paint();
-  });
-
-  window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", (event) => {
-    let saved = null;
-    try {
-      saved = localStorage.getItem(KEY);
-    } catch {
-      saved = null;
-    }
-    if (saved) return;
-    apply(event.matches ? "dark" : "light");
     paint();
   });
 

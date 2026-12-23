@@ -566,14 +566,14 @@ pre { margin: 0 0 20px; padding: 16px 18px; overflow-x: auto; background: #10193
 
 /* ---------- тёмная тема ---------- */
 :root[data-theme="dark"] {
-  --paper: #121830;
-  --sheet: #1a2242;
+  --paper: #0f1428;
+  --sheet: #182040;
   --ink: #e8ecfa;
   --muted: #a4aed0;
   --blue: #9bb0ff;
   --blue-dark: #c0ccff;
-  --night: #0b1020;
-  --note: #3a3414;
+  --night: #1a2868;
+  --note: rgb(255 216 77 / 0.16);
   --rule: #2b3665;
   --ok: #62d6a0;
   --ok-bg: #123a2b;
@@ -600,9 +600,14 @@ pre { margin: 0 0 20px; padding: 16px 18px; overflow-x: auto; background: #10193
 :root[data-theme="dark"] .status-new { background: #4a3d0a; color: #ffe27a; }
 :root[data-theme="dark"] .status-cancelled { background: #232b4f; }
 :root[data-theme="dark"] .task { border-color: #44518a; }
-:root[data-theme="dark"] .test-banner { background: #3a3414; }
-:root[data-theme="dark"] .sticky-note figcaption,
-:root[data-theme="dark"] .tip small { color: #e9d98a; }
+:root[data-theme="dark"] .test-banner { background: rgb(255 216 77 / 0.12); }
+/* Жёлтые «бумажки» (стикер, совет автора, итоговый проект, цитата) остаются жёлтыми и в тёмной теме. */
+:root[data-theme="dark"] :is(.sticky-note, .notice:not(.notice-error), .project-note, blockquote, .tip) { background: #f1e19a; color: #1b2233; }
+:root[data-theme="dark"] :is(.sticky-note, .notice:not(.notice-error), .project-note, blockquote, .tip) :is(h2, h3, h4, strong, b, p, li, span) { color: inherit; }
+:root[data-theme="dark"] :is(.sticky-note, .notice:not(.notice-error), .project-note, blockquote, .tip) a { color: #1b318f; }
+:root[data-theme="dark"] :is(.sticky-note figcaption, .tip small) { color: #5a4c00; }
+/* На жёлтом маркере текст и значки остаются тёмными. */
+:root[data-theme="dark"] :is(.badge, .flag, .how-icon) { color: #161d35; }
 :root[data-theme="dark"] .processing { background: rgb(18 24 48 / 0.93); }
 :root[data-theme="dark"] .toast { background: #2b3665; color: #fff; }
 :root[data-theme="dark"] pre { border: 1px solid var(--rule); background: #0b1020; }
